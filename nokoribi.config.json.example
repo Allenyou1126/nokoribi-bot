@@ -4,4 +4,9 @@
         "accessToken": "sk-1234567890abcdef1234567890abcdef"
     },
     "superuser": [12345678],
+    "xcpcGroupManager": {
+        "groupIds": [123456789],
+        "qqLevelThreshold": 16,
+        "answerKeywords": ["XCPC", "ICPC"]
+    }
 }

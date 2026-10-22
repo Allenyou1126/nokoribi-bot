@@ -10,6 +10,7 @@ import FurryImageAdminPlugin from "./plugins/furry-image/admin";
 import FurryImageFurCPCSpecialPlugin from "./plugins/furry-image/furcpc-special";
 import StatusPlugin from "./plugins/status";
 import VVPicPlugin from "./plugins/vv-pic";
+import XCPCGroupManagerPlugin from "./plugins/xcpc-group-manager";
 
 const ctx = Context.fromUrl(config.milky.baseUrl, {
     accessToken: config.milky.accessToken,
@@ -48,6 +49,7 @@ ctx.install(MessageStorePlugin, {
 ctx.install(RandomPlugin);
 ctx.install(FurryImagePlugin);
 ctx.install(VVPicPlugin);
+ctx.install(XCPCGroupManagerPlugin);
 
 const groupChatCtx = ctx.fork("group", {
     message_receive: ({ data }) => data.message_scene === "group",

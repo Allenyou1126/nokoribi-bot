@@ -22,6 +22,7 @@
 - `src/config.ts`：用 zod 校验根目录 `nokoribi.config.json`（gitignored，需自行从 `nokoribi.config.json.example` 复制）
 - `src/plugins/<name>/index.ts`：用 `definePlugin` 定义插件；**新插件不会生效，除非在 `main.ts` 中 `ctx.install`**
 - `src/plugins/furry-image/`：`FurryImagePlugin`（根上下文安装，提供 `FurryImageStoreService`，注册 `furimg_furries` / `furimg_aliases` / `furimg_images` 三张表）+ `FurryImageAdminPlugin`（`super_user` 安装，提供 `/furimg furry|alias|image` 增删改查指令）
+- `src/plugins/xcpc-group-manager/`：`XCPCGroupManagerPlugin`（根上下文安装，监听 `xcpcGroupManager.groupIds` 中群聊的入群申请，QQ 等级高于 `qqLevelThreshold` 且问题答案命中 `answerKeywords` 时自动通过）
 - 路径别名 `@/*` → `src/*`（tsconfig paths + tsdown alias 双配置）
 
 ## 约定
