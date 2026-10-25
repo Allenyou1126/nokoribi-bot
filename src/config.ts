@@ -23,7 +23,7 @@ const ConfigSchema = z.object({
                 .number()
                 .int()
                 .min(0)
-                .describe("QQ 等级阈值，申请人 QQ 等级需高于该值")
+                .describe("QQ 等级阈值，申请人 QQ 等级需大于等于该值")
                 .default(16),
             answerKeywords: z
                 .array(z.string())

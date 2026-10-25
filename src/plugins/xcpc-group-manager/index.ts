@@ -61,9 +61,9 @@ const XCPCGroupManagerPlugin = definePlugin({
                 );
                 return;
             }
-            if (qqLevel <= qqLevelThreshold) {
+            if (qqLevel < qqLevelThreshold) {
                 ctx.logger.debug(
-                    `用户 ${initiator_id} 的 QQ 等级 ${qqLevel} 不高于阈值 ${qqLevelThreshold}，跳过自动通过（群 ${group_id}）`
+                    `用户 ${initiator_id} 的 QQ 等级 ${qqLevel} 低于阈值 ${qqLevelThreshold}，跳过自动通过（群 ${group_id}）`
                 );
                 return;
             }
