@@ -18,12 +18,13 @@
  *         await session.reply(content);
  *     });
  *
- * // 正则触发时，参数按名称从命名捕获组提取
+ * // 正则中已捕获的参数会从位置参数解析中跳过
  * registry
- *     .command("greet", /^greet:(?<name>\w+)$/u)
- *     .arg("name", param.str())
- *     .execute(async (session, { name }) => {
- *         await session.reply(`Hello, ${name}!`);
+ *     .command("move", /^move:(?<x>\d+)\s+/u)
+ *     .arg("x", param.num())
+ *     .arg("y", param.num())
+ *     .execute(async (session, { x, y }) => {
+ *         await session.reply(`(${x}, ${y})`);
  *     });
  * ```
  */
@@ -144,8 +145,9 @@ export type CommandOptions = {
     /**
      * 仅使用该正则作为触发方式，此时命令名只用于展示。
      *
-     * 等价于 `command(name, pattern)` 的第二个参数。声明参数时，正则中需要
-     * 提供同名命名捕获组，并且正则必须匹配整个输入。
+     * 等价于 `command(name, pattern)` 的第二个参数。声明参数时，正则中
+     * 可以用同名命名捕获组直接提供参数，这些参数会从后续位置参数解析中跳过；
+     * 正则匹配后的剩余输入再由其余位置参数消费。
      */
     readonly pattern?: RegExp;
 };
@@ -173,6 +175,7 @@ type Activation =
       }
     | {
           readonly type: "regex";
+          readonly rest: string;
           readonly regex: RegExpExecArray;
       };
 
@@ -210,6 +213,16 @@ type ParsedCapture =
     | {
           readonly success: true;
           readonly value: unknown;
+      }
+    | {
+          readonly success: false;
+      };
+
+type ParsedArgument =
+    | {
+          readonly success: true;
+          readonly value: unknown;
+          readonly rest: string;
       }
     | {
           readonly success: false;
@@ -414,10 +427,14 @@ function matchRegexTrigger(
 ): Activation | undefined {
     trigger.pattern.lastIndex = 0;
     const match = trigger.pattern.exec(input);
-    if (match === null || match.index !== 0 || match[0] !== input) {
+    if (match === null || match.index !== 0) {
         return undefined;
     }
-    return { type: "regex", regex: match };
+    return {
+        type: "regex",
+        rest: input.slice(match[0].length),
+        regex: match,
+    };
 }
 
 function matchTrigger(
@@ -429,26 +446,6 @@ function matchTrigger(
         return matchExactTrigger(trigger, input, caseSensitive);
     }
     return matchRegexTrigger(trigger, input);
-}
-
-function parseRemainingArguments(
-    args: readonly CommandArgument[],
-    input: string
-): CommandArgs | undefined {
-    const values: CommandArgs = {};
-    let rest = input;
-
-    for (const argument of args) {
-        const result = argument.parser.parse(rest);
-        if (!result.success) {
-            return undefined;
-        }
-        const { value, rest: nextRest } = result;
-        values[argument.name] = value;
-        rest = nextRest;
-    }
-
-    return rest.trim() === "" ? values : undefined;
 }
 
 function parseCapturedArgument(
@@ -470,30 +467,51 @@ function parseCapturedArgument(
         : { success: false };
 }
 
-function parseGroupArguments(
-    args: readonly CommandArgument[],
-    match: RegExpExecArray
-): CommandArgs | undefined {
-    if (args.length === 0) {
-        return {};
+function parsePositionalArgument(
+    argument: CommandArgument,
+    rest: string
+): ParsedArgument {
+    const result = argument.parser.parse(rest);
+    if (!result.success) {
+        return { success: false };
     }
-    const { groups } = match;
-    if (groups === undefined) {
-        return undefined;
-    }
+    return { success: true, value: result.value, rest: result.rest };
+}
 
+function parseDeclaredArgument(
+    argument: CommandArgument,
+    rest: string,
+    groups: Record<string, string | undefined> | undefined
+): ParsedArgument {
+    if (groups !== undefined && Object.hasOwn(groups, argument.name)) {
+        const captured = parseCapturedArgument(argument, groups[argument.name]);
+        return captured.success
+            ? { success: true, value: captured.value, rest }
+            : { success: false };
+    }
+    return parsePositionalArgument(argument, rest);
+}
+
+function parseArguments(
+    args: readonly CommandArgument[],
+    activation: Activation
+): CommandArgs | undefined {
     const values: CommandArgs = {};
+    const groups =
+        activation.type === "regex" ? activation.regex.groups : undefined;
+    let { rest } = activation;
+
     for (const argument of args) {
-        if (!Object.hasOwn(groups, argument.name)) {
-            return undefined;
-        }
-        const result = parseCapturedArgument(argument, groups[argument.name]);
+        const result = parseDeclaredArgument(argument, rest, groups);
         if (!result.success) {
             return undefined;
         }
-        values[argument.name] = result.value;
+        const { value, rest: nextRest } = result;
+        values[argument.name] = value;
+        rest = nextRest;
     }
-    return values;
+
+    return rest.trim() === "" ? values : undefined;
 }
 
 /**
@@ -576,7 +594,12 @@ export class Command<
         return this;
     }
 
-    /** 添加正则触发方式。正则必须从头开始并匹配整个输入。 */
+    /**
+     * 添加正则触发方式。
+     *
+     * 正则从输入开头匹配；命中后，同名命名捕获组直接作为参数值，
+     * 其余参数从匹配后的剩余输入继续按顺序解析。
+     */
     pattern(pattern: RegExp): this {
         this.#addRegexTrigger(pattern);
         return this;
@@ -601,13 +624,17 @@ export class Command<
     /**
      * 声明一个参数，并据此推断 `execute()` 处理函数的参数类型。
      *
-     * 精确触发时，参数按声明顺序从触发词之后的剩余输入解析；正则触发时，
-     * 每个参数都必须在正则中有同名命名捕获组，并按名称从捕获组提取。
-     * 正则必须匹配整个输入，捕获组文本也必须被参数解析器完整消费，
-     * 包含空格的文本请使用 `greedy()`。
+     * 精确触发时，全部参数按声明顺序从触发词之后的剩余输入解析。
+     * 正则触发时，正则在开头匹配；如果参数名出现在命名捕获组中，就从
+     * 捕获组取出该参数，并跳过它在剩余输入中的位置；其余参数继续从正则
+     * 匹配后的剩余输入按顺序解析。
      *
-     * 未参与匹配的命名捕获组会以空字符串交给解析器；因此只有类似
-     * `optional()` 这样对空输入返回 `undefined` 的参数才能接受缺失的捕获组。
+     * 捕获组文本必须被参数解析器完整消费，包含空格的文本请使用 `greedy()`。
+     * 整个输入最后必须被完全消费，否则视为不匹配。
+     *
+     * 如果参数名出现在捕获组中但该组未参与匹配，会以空字符串交给解析器；
+     * 因此只有类似 `optional()` 这样对空输入返回 `undefined` 的参数才能
+     * 接受缺失的捕获组。参数名完全不在捕获组中时，按位置参数处理。
      *
      * `greedy()` 之后的参数没有意义，因此添加后续参数时会直接抛错。
      */
@@ -666,10 +693,7 @@ export class Command<
             if (activation === undefined) {
                 continue;
             }
-            const args =
-                activation.type === "exact"
-                    ? parseRemainingArguments(this.#args, activation.rest)
-                    : parseGroupArguments(this.#args, activation.regex);
+            const args = parseArguments(this.#args, activation);
             if (args === undefined) {
                 continue;
             }
@@ -777,7 +801,8 @@ export type CommandRegistry<TSession extends CommandSession = CommandSession> =
  *
  * `command(name)` 注册精确触发词，`command(pattern)` 直接注册正则触发，
  * `command(name, pattern)` 则允许为正则命令指定便于帮助列表展示的名称。
- * 为正则命令声明参数时，正则中需要提供同名命名捕获组。
+ * 为正则命令声明参数时，同名命名捕获组会直接提供对应的参数，其余参数
+ * 从正则匹配后的剩余输入按顺序解析。
  */
 export function createCommandRegistry<
     TSession extends CommandSession = CommandSession,
