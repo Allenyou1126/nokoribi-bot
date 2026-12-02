@@ -3,18 +3,16 @@ import { Hono } from "hono";
 
 import { getConfig } from "@/libs/config";
 import { getLogger, setupLogger } from "@/libs/logger";
+import { logger as httpLogger } from "@/middlewares/logger";
 
-const config = await getConfig().catch((error: unknown) => {
-    setupLogger("info");
-    const message = error instanceof Error ? error.message : String(error);
-    getLogger("config").fatal(`Failed to load config: ${message}`);
-    process.exit(1);
-});
+const config = await getConfig();
 
 setupLogger(config.logLevel);
 
 const logger = getLogger("main");
 const app = new Hono();
+
+app.use(httpLogger());
 
 const server = serve(app, (info) => {
     logger.info(`Server listening on port ${info.port} (${info.address})`);

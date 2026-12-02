@@ -71,11 +71,14 @@ async function loadConfig(): Promise<AppConfig> {
 
 let configPromise: Promise<AppConfig> | undefined;
 
-/** 获取进程内缓存的配置；加载失败时清空缓存以便重试。 */
+/** 获取进程内缓存的配置；加载失败时打印错误并退出。 */
 export function getConfig(): Promise<AppConfig> {
     configPromise ??= loadConfig().catch((error: unknown) => {
-        configPromise = undefined;
-        throw error;
+        console.error("Load config failed.");
+        if (error instanceof Error) {
+            console.log(`${error.name}: ${error.message}`);
+        }
+        process.exit(1);
     });
 
     return configPromise;

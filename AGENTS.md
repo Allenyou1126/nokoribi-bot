@@ -26,6 +26,7 @@
 - 入口 `src/main.ts`
 - `src/libs/config.ts`：读取 `nokoribi.config.json`，展开 `${VAR}` / `${VAR:-default}` 环境变量模板后用 zod 校验，导出 `AppConfig`
 - `src/libs/logger.ts`：配置 log4js 控制台日志并按 `logLevel` 过滤；需在创建 Bot 前调用，SDK 内部日志会复用同一份配置
+- `src/middlewares/logger.ts`：Hono 请求日志中间件，按 `-->` / `<--` / `xxx` 记录请求、响应与异常请求（分类 `http`，4xx 记 warn、5xx 记 error）
 - 路径别名 `@/*` → `src/*`（tsconfig paths + tsdown alias 双配置）
 
 ## 配置
