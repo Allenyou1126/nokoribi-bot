@@ -91,8 +91,8 @@ pnpm start
 通过 Hono 同时提供 API 与 Dashboard。访问
 <http://localhost:15156> 即可打开页面。
 
-React Router 使用 Browser History，生产环境由 Hono 对非 `/api` 的 GET 请求
-回退到 `index.html`；`/api/*` 不会参与回退。
+React Router 使用 Browser History，生产环境由 Hono 对接受 `text/html` 的
+非 `/api` GET 请求回退到 `index.html`；缺失的静态资源与 `/api/*` 不会参与回退。
 
 也可以单独构建：
 

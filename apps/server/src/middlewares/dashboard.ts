@@ -25,10 +25,9 @@ function findStaticRoot(): string | undefined {
  */
 export function serveDashboard(app: Hono): void {
     const root = findStaticRoot();
+    const logger = getLogger("dashboard");
     if (root === undefined) {
-        getLogger("dashboard").info(
-            "Dashboard build not found, static serving disabled"
-        );
+        logger.info("Dashboard build not found, static serving disabled");
         return;
     }
 
@@ -42,11 +41,13 @@ export function serveDashboard(app: Hono): void {
         return assets(c, next);
     });
     app.get("*", async (c, next) => {
-        if (isApiPath(c.req.path)) {
+        const acceptsHtml =
+            c.req.header("Accept")?.includes("text/html") ?? false;
+        if (isApiPath(c.req.path) || !acceptsHtml) {
             return next();
         }
         return fallback(c, next);
     });
 
-    getLogger("dashboard").info(`Serving dashboard from ${root}`);
+    logger.info(`Serving dashboard from ${root}`);
 }
