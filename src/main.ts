@@ -6,7 +6,8 @@ import { getLogger, setupLogger } from "@/libs/logger";
 
 const config = await getConfig().catch((error: unknown) => {
     setupLogger("info");
-    getLogger("config").fatal("Failed to load config", error);
+    const message = error instanceof Error ? error.message : String(error);
+    getLogger("config").fatal(`Failed to load config: ${message}`);
     process.exit(1);
 });
 

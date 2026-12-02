@@ -14,7 +14,26 @@
 - [Hono](https://hono.dev/) + `@hono/node-server`：HTTP 服务
 - [qq-official-bot](https://github.com/zhinjs/qq-official-bot)：QQ 官方 Bot SDK
 - [log4js](https://log4js-node.github.io/log4js-node/)：日志
-- [zod](https://zod.dev/) / [zod-config](https://github.com/alexmarqs/zod-config)：配置校验
+- [zod](https://zod.dev/)：配置校验
+
+## 配置
+
+复制示例配置并按需修改（`nokoribi.config.json` 已被 gitignore）：
+
+```bash
+cp nokoribi.config.json.example nokoribi.config.json
+```
+
+默认读取根目录 `nokoribi.config.json`（不存在时使用默认值）。字符串支持环境变量模板，展开后由 zod schema 校验：
+
+```json
+{
+    "logLevel": "${NOKORIBI_LOG_LEVEL:-info}"
+}
+```
+
+- `${VAR}`：变量缺失时报错
+- `${VAR:-default}`：变量缺失或为空时使用默认值
 
 ## 命令
 

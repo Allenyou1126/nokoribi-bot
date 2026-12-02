@@ -190,9 +190,6 @@ importers:
       zod:
         specifier: ^4.4.3
         version: 4.4.3
-      zod-config:
-        specifier: ^1.7.0
-        version: 1.7.0(zod@4.4.3)
     devDependencies:
       '@types/node':
         specifier: ^24
@@ -1185,37 +1182,6 @@ packages:
   yuku-parser@0.8.7:
     resolution: {integrity: sha512-vRD9nwt4L3aYpxNqeSC4WqLv58xrXef0Ong1Mc45CTXTIpvLafx7JO05sczmQZwdLEZvywrLOGdNC5+Rp5N1BQ==}
 
-  zod-config@1.7.0:
-    resolution: {integrity: sha512-31ypHM6byHR+fNMVM/9D44Az1lKP85sr2Z8KAX7GqHJKn8RAf7SXjsAhGKKjToPEYIsChI/hrE+wV54b1hGF4Q==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@aws-sdk/client-secrets-manager': ^3.428.0
-      '@aws-sdk/client-ssm': ^3.428.0
-      dotenv: '>=15'
-      jiti: '>=2.0.0'
-      json5: '>=2'
-      smol-toml: ^1.x
-      vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
-      yaml: ^2.x
-      zod: ^3.25.1 || ^4.0.0
-    peerDependenciesMeta:
-      '@aws-sdk/client-secrets-manager':
-        optional: true
-      '@aws-sdk/client-ssm':
-        optional: true
-      dotenv:
-        optional: true
-      jiti:
-        optional: true
-      json5:
-        optional: true
-      smol-toml:
-        optional: true
-      vite:
-        optional: true
-      yaml:
-        optional: true
-
   zod@4.4.3:
     resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
 
@@ -1927,9 +1893,5 @@ snapshots:
       '@yuku-parser/binding-linux-x64-musl': 0.8.7
       '@yuku-parser/binding-win32-arm64': 0.8.7
       '@yuku-parser/binding-win32-x64': 0.8.7
-
-  zod-config@1.7.0(zod@4.4.3):
-    dependencies:
-      zod: 4.4.3
 
   zod@4.4.3: {}

@@ -1,0 +1,3 @@
+{
+    "logLevel": "${NOKORIBI_LOG_LEVEL:-info}"
+}

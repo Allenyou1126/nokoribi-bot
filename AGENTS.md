@@ -6,7 +6,7 @@
 
 - [qq-official-bot](https://github.com/zhinjs/qq-official-bot#readme) — QQ 官方 Bot SDK（npm 包名同为 `qq-official-bot`，内部也使用 log4js）
 - [log4js](https://log4js-node.github.io/log4js-node/) — 本项目日志库
-- [zod-config](https://github.com/alexmarqs/zod-config) — 配置加载与校验
+- [zod](https://zod.dev/) — 配置 schema 与校验
 - [Hono](https://hono.dev/docs/) — HTTP 服务
 
 ## 命令
@@ -24,9 +24,13 @@
 ## 结构
 
 - 入口 `src/main.ts`
-- `src/libs/config.ts`：用 zod-config 校验配置（默认从环境变量读取）
+- `src/libs/config.ts`：读取 `nokoribi.config.json`，展开 `${VAR}` / `${VAR:-default}` 环境变量模板后用 zod 校验，导出 `AppConfig`
 - `src/libs/logger.ts`：配置 log4js 控制台日志并按 `logLevel` 过滤；需在创建 Bot 前调用，SDK 内部日志会复用同一份配置
 - 路径别名 `@/*` → `src/*`（tsconfig paths + tsdown alias 双配置）
+
+## 配置
+
+默认读取根目录 `nokoribi.config.json`（已被 gitignore，可参考 `nokoribi.config.json.example`；文件不存在时使用 schema 默认值）。字符串值支持 `${VAR}` 与 `${VAR:-default}` 模板，展开后由 zod schema 校验。
 
 ## 约定
 
