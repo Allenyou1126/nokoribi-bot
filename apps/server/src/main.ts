@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { Bot, ReceiverMode, type Intent } from "qq-official-bot";
 
 import { createApp } from "@/app";
 import { getConfig, getConfigFile, initConfig } from "@/libs/config";
@@ -8,7 +9,7 @@ import { getLogger, setupLogger } from "@/libs/logger";
 await initConfig();
 const config = getConfig();
 
-// setupLogger
+// Setup logger
 setupLogger();
 const logger = getLogger("main");
 
@@ -19,7 +20,26 @@ logger.info(
         : `Loaded config from ${configFile}`
 );
 
+// Setup Hono
 const app = createApp();
+
+// Setup QQBot
+const bot = new Bot({
+    appid: config.qq.appId,
+    secret: config.qq.appSecret,
+    intents: ["GROUP_AND_C2C_EVENT", "GROUP_MEMBER_EVENT"] satisfies Intent[],
+    mode: ReceiverMode.WEBSOCKET,
+
+    handleProcessErrors: false,
+    groupMemberCache: true,
+    logLevel: config.logLevel,
+    removeAt: true,
+});
+
+// Register modules.
+// TODO: 实现模块注册逻辑
+
+// Start up
 const server = serve(
     {
         fetch: app.fetch,
@@ -30,19 +50,43 @@ const server = serve(
         logger.info(`Server listening on ${info.address}:${info.port}`);
     }
 );
+bot.start();
+logger.info("Bot started.");
 
-process.on("SIGINT", () => {
-    logger.info("Received SIGINT, shutting down");
-    server.close();
-    process.exit(0);
-});
-process.on("SIGTERM", () => {
-    logger.info("Received SIGTERM, shutting down");
-    server.close((error) => {
-        if (error) {
-            logger.error("Failed to close server", error);
-            process.exit(1);
-        }
-        process.exit(0);
+// Print prompt
+logger.info("");
+logger.info("Nokoribi-Bot start up finished. Press Ctrl-C to exit.");
+
+// Exit Handler
+function stopHono(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+            if (!error) {
+                resolve();
+                return;
+            }
+            reject(error);
+        });
     });
-});
+}
+function terminateApp(reason?: string) {
+    return async () => {
+        if (reason !== undefined) {
+            logger.info(reason);
+        }
+        await Promise.all([stopHono(), bot.stop()])
+            .catch((err) => {
+                if (err instanceof Error) {
+                    logger.error("Failed to terminate APP.", err.message);
+                } else {
+                    logger.error("Unknown error occured during terminating.");
+                }
+                process.exit(1);
+            })
+            .then(() => {
+                process.exit(0);
+            });
+    };
+}
+process.on("SIGINT", terminateApp("Received SIGINT, shutting down"));
+process.on("SIGTERM", terminateApp("Received SIGTERM, shutting down"));

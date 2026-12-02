@@ -26,6 +26,10 @@ const ConfigSchema = z.object({
                 .default(15156),
         })
         .prefault({}),
+    qq: z.object({
+        appId: z.string().describe("QQ Bot App ID"),
+        appSecret: z.string().describe("QQ Bot App Secret"),
+    }),
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
