@@ -1,0 +1,24 @@
+export function formatUptime(totalSeconds: number): string {
+    if (totalSeconds < 60) {
+        return `${totalSeconds} 秒`;
+    }
+
+    const minutes = Math.floor(totalSeconds / 60);
+    if (minutes < 60) {
+        return `${minutes} 分钟`;
+    }
+
+    const hours = Math.floor(minutes / 60);
+    const restMinutes = minutes % 60;
+    return restMinutes === 0
+        ? `${hours} 小时`
+        : `${hours} 小时 ${restMinutes} 分`;
+}
+
+export function formatTime(isoTime: string): string {
+    const date = new Date(isoTime);
+    if (Number.isNaN(date.getTime())) {
+        return "—";
+    }
+    return date.toLocaleTimeString("zh-CN", { hour12: false });
+}

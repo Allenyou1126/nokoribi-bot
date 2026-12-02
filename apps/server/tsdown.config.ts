@@ -10,5 +10,6 @@ export default defineConfig({
         "@": "src",
     },
     outDir: "./dist",
+    clean: true,
     sourcemap: true,
 });

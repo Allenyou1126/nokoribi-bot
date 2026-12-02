@@ -66,15 +66,9 @@ function interpolateEnv(value: unknown): unknown {
 }
 
 async function loadConfig(): Promise<AppConfig> {
-    const filePath = path.join(process.cwd(), CONFIG_FILE);
-    const text = await readFile(filePath, "utf8").catch(
-        (error: NodeJS.ErrnoException) => {
-            if (error.code === "ENOENT") {
-                return "{}";
-            }
-            throw error;
-        }
-    );
+    const loaded = await findConfigFile(process.cwd());
+    const text = loaded?.text ?? "{}";
+    configFile = loaded?.filePath;
 
     const result = ConfigSchema.safeParse(interpolateEnv(JSON.parse(text)));
     if (!result.success) {
@@ -84,7 +78,32 @@ async function loadConfig(): Promise<AppConfig> {
     return result.data;
 }
 
+/** 从工作目录向上查找配置文件，便于在 Monorepo 子包内直接启动。 */
+async function findConfigFile(
+    startDir: string
+): Promise<{ text: string; filePath: string } | undefined> {
+    let dir = startDir;
+
+    while (true) {
+        const filePath = path.join(dir, CONFIG_FILE);
+        try {
+            return { text: await readFile(filePath, "utf8"), filePath };
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+                throw error;
+            }
+        }
+
+        const parent = path.dirname(dir);
+        if (parent === dir) {
+            return undefined;
+        }
+        dir = parent;
+    }
+}
+
 let configInstance: AppConfig | undefined;
+let configFile: string | undefined;
 
 export function getConfig(): AppConfig {
     if (configInstance === undefined) {
@@ -92,6 +111,11 @@ export function getConfig(): AppConfig {
         process.exit(1);
     }
     return configInstance;
+}
+
+/** 实际读取到的配置文件路径；使用默认值时返回 undefined。 */
+export function getConfigFile(): string | undefined {
+    return configFile;
 }
 
 /** 获取进程内缓存的配置；加载失败时打印错误并退出。 */

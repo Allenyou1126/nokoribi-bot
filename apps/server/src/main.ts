@@ -1,9 +1,8 @@
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
 
-import { getConfig, initConfig } from "@/libs/config";
+import { createApp } from "@/app";
+import { getConfig, getConfigFile, initConfig } from "@/libs/config";
 import { getLogger, setupLogger } from "@/libs/logger";
-import { logger as httpLogger } from "@/middlewares/logger";
 
 // Load config
 await initConfig();
@@ -13,9 +12,14 @@ const config = getConfig();
 setupLogger();
 const logger = getLogger("main");
 
-const app = new Hono();
-app.use(httpLogger());
+const configFile = getConfigFile();
+logger.info(
+    configFile === undefined
+        ? "No config file found, using defaults"
+        : `Loaded config from ${configFile}`
+);
 
+const app = createApp();
 const server = serve(
     {
         fetch: app.fetch,

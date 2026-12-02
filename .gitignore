@@ -2,6 +2,8 @@ node_modules/
 dist/
 *.log
 .DS_Store
+.vite/
+*.tsbuildinfo
 
 nokoribi.config.json
 data/

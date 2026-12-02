@@ -1,0 +1,52 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+import { serveStatic } from "@hono/node-server/serve-static";
+import type { Hono } from "hono";
+
+import { isApiPath } from "@/libs/http";
+import { getLogger } from "@/libs/logger";
+
+/** 依次尝试生产构建目录与开发时的 Dashboard 构建产物。 */
+function findStaticRoot(): string | undefined {
+    const candidates = [
+        process.env.NOKORIBI_DASHBOARD_DIR,
+        path.join(import.meta.dirname, "public"),
+        path.resolve(import.meta.dirname, "../../dashboard/dist"),
+    ].filter((candidate): candidate is string => Boolean(candidate));
+
+    return candidates.find((root) => existsSync(path.join(root, "index.html")));
+}
+
+/**
+ * 托管 Dashboard 的静态资源，并为 React Router 提供 index.html 回退。
+ *
+ * 没有构建产物时直接跳过，开发阶段由 Vite Dev Server 提供页面。
+ */
+export function serveDashboard(app: Hono): void {
+    const root = findStaticRoot();
+    if (root === undefined) {
+        getLogger("dashboard").info(
+            "Dashboard build not found, static serving disabled"
+        );
+        return;
+    }
+
+    const assets = serveStatic({ root });
+    const fallback = serveStatic({ root, path: "index.html" });
+
+    app.use("*", async (c, next) => {
+        if (isApiPath(c.req.path)) {
+            return next();
+        }
+        return assets(c, next);
+    });
+    app.get("*", async (c, next) => {
+        if (isApiPath(c.req.path)) {
+            return next();
+        }
+        return fallback(c, next);
+    });
+
+    getLogger("dashboard").info(`Serving dashboard from ${root}`);
+}
