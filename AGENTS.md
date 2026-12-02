@@ -8,30 +8,45 @@
 - [log4js](https://log4js-node.github.io/log4js-node/) — 本项目日志库
 - [zod](https://zod.dev/) — 配置 schema 与校验
 - [Hono](https://hono.dev/docs/) — HTTP 服务
+- [Vite](https://vite.dev/guide/) — Dashboard 构建与开发服务器
+- [React Router](https://reactrouter.com/) — Dashboard 路由
 
 ## 命令
 
-只能通过 `pnpm run <script>` 执行 package.json 中定义的脚本，**禁止直接执行 node_modules 下的工具**（如 `./node_modules/.bin/oxlint`）。
+只能通过 `pnpm run <script>` 执行 package.json 中定义的脚本，**禁止直接执行 node_modules 下的工具**（如 `./node_modules/.bin/oxlint`）。Monorepo 根目录与各应用目录都可以执行脚本。
 
-- `pnpm typecheck` — `tsc --noEmit`
+根目录（聚合两个应用）：
+
+- `pnpm dev` — 并行启动 Server（`tsx watch`）与 Dashboard（`vite`）
+- `pnpm build` — 先构建 Dashboard，再构建 Server（含静态资源拷贝）
+- `pnpm start` — 构建后由 Hono 托管 Dashboard 与 API
+- `pnpm typecheck` — 对两个应用执行 `tsc --noEmit`
 - `pnpm lint` / `pnpm lint:fix` — oxlint
 - `pnpm format` — oxfmt
-- `pnpm build` — tsdown 打包 `src/main.ts` → `dist/main.mjs`（minify、无 dts）
-- `pnpm dev` — tsdown watch 模式
-- `pnpm start` — 通过 prestart 自动构建后运行 `node dist/main.mjs`
+
+应用目录（如 `apps/server`、`apps/dashboard`）：
+
+- Server：`pnpm build`（tsdown → `dist/main.mjs`）、`pnpm dev`、`pnpm start`、`pnpm typecheck`
+- Dashboard：`pnpm build`（`tsc --noEmit` + `vite build`）、`pnpm dev`、`pnpm preview`、`pnpm typecheck`
 - 没有测试框架。
 
 ## 结构
 
-- 入口 `src/main.ts`
-- `src/libs/config.ts`：读取 `nokoribi.config.json`，展开 `${VAR}` / `${VAR:-default}` 环境变量模板后用 zod 校验，导出 `AppConfig`
-- `src/libs/logger.ts`：配置 log4js 控制台日志并按 `logLevel` 过滤；需在创建 Bot 前调用，SDK 内部日志会复用同一份配置
-- `src/middlewares/logger.ts`：Hono 请求日志中间件，按 `-->` / `<--` / `xxx` 记录请求、响应与异常请求（分类 `http`，4xx 记 warn、5xx 记 error）
-- 路径别名 `@/*` → `src/*`（tsconfig paths + tsdown alias 双配置）
+- `apps/server/`：Hono 服务端，入口 `src/main.ts`
+- `apps/server/src/app.ts`：组装中间件、`/api` 路由与 Dashboard 静态资源
+- `apps/server/src/libs/config.ts`：从 cwd 向上查找 `nokoribi.config.json`，展开 `${VAR}` / `${VAR:-default}` 环境变量模板后用 zod 校验，导出 `AppConfig`
+- `apps/server/src/libs/logger.ts`：配置 log4js 控制台日志并按 `logLevel` 过滤；需在创建 Bot 前调用，SDK 内部日志会复用同一份配置
+- `apps/server/src/middlewares/logger.ts`：Hono 请求日志中间件，按 `-->` / `<--` / `xxx` 记录请求、响应与异常请求（分类 `http`，4xx 记 warn、5xx 记 error）
+- `apps/server/src/middlewares/dashboard.ts`：托管 Dashboard 构建产物，非 `/api` 的 GET 请求回退到 `index.html`
+- `apps/server/src/routes/api.ts`：JSON API，当前提供 `GET /api/health`
+- `apps/server/scripts/copy-dashboard.mjs`：构建时把 `apps/dashboard/dist` 复制到 `apps/server/dist/public`
+- `apps/dashboard/`：Vite + React SPA，入口 `src/main.tsx`，路由 `src/router.tsx`
+- `apps/dashboard/vite.config.ts`：开发端口 5173，`/api` 代理到 `http://127.0.0.1:15156`
+- 路径别名 `@/*` → 各自应用内的 `src/*`（tsconfig paths；Server 另有 tsdown alias，Dashboard 另有 Vite alias）
 
 ## 配置
 
-默认读取根目录 `nokoribi.config.json`（已被 gitignore，可参考 `nokoribi.config.json.example`；文件不存在时使用 schema 默认值）。字符串值支持 `${VAR}` 与 `${VAR:-default}` 模板，展开后由 zod schema 校验。
+默认读取 `nokoribi.config.json`，从启动目录向上查找（仓库根目录或应用目录均可）；已被 gitignore，可参考根目录 `nokoribi.config.json.example`，文件不存在时使用 schema 默认值。字符串值支持 `${VAR}` 与 `${VAR:-default}` 模板，展开后由 zod schema 校验。`server.port` 使用 `z.coerce.number()`，因此可以写成环境变量模板。
 
 ## 约定
 
