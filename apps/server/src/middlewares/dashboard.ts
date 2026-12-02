@@ -12,6 +12,7 @@ function findStaticRoot(): string | undefined {
     const candidates = [
         process.env.NOKORIBI_DASHBOARD_DIR,
         path.join(import.meta.dirname, "public"),
+        path.resolve(import.meta.dirname, "../public"),
         path.resolve(import.meta.dirname, "../../dashboard/dist"),
     ].filter((candidate): candidate is string => Boolean(candidate));
 

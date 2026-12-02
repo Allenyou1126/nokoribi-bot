@@ -26,7 +26,7 @@
 
 应用目录（如 `apps/server`、`apps/dashboard`）：
 
-- Server：`pnpm build`（tsdown → `dist/main.mjs`）、`pnpm dev`、`pnpm start`、`pnpm typecheck`
+- Server：`pnpm build`（tsdown `unbundle` → `dist/main.mjs` 与 `dist/plugins/**`）、`pnpm dev`、`pnpm start`、`pnpm typecheck`
 - Dashboard：`pnpm build`（`tsc --noEmit` + `vite build`）、`pnpm dev`、`pnpm preview`、`pnpm typecheck`
 - 没有测试框架。
 
@@ -36,8 +36,11 @@
 - `apps/server/src/app.ts`：组装中间件、`/api` 路由与 Dashboard 静态资源
 - `apps/server/src/libs/config.ts`：从 cwd 向上查找 `nokoribi.config.json`，展开 `${VAR}` / `${VAR:-default}` 环境变量模板后用 zod 校验，导出 `AppConfig`
 - `apps/server/src/libs/logger.ts`：配置 log4js 控制台日志并按 `logLevel` 过滤；需在创建 Bot 前调用，SDK 内部日志会复用同一份配置
+- `apps/server/src/libs/plugin.ts`：插件契约（`PluginContext` / `PluginDefinition` / `definePlugin`）
+- `apps/server/src/libs/plugin-loader.ts`：启动时扫描 `src/plugins`（构建后为 `dist/plugins`），动态导入、校验并串行初始化插件
 - `apps/server/src/middlewares/logger.ts`：Hono 请求日志中间件，按 `-->` / `<--` / `xxx` 记录请求、响应与异常请求（分类 `http`，4xx 记 warn、5xx 记 error）
 - `apps/server/src/middlewares/dashboard.ts`：托管 Dashboard 构建产物，接受 `text/html` 的非 `/api` GET 请求回退到 `index.html`
+- `apps/server/src/plugins/`：插件目录，每个插件为 `<id>/index.ts` 并默认导出 `definePlugin()`；启动时自动发现，新增插件后需重启 dev 进程
 - `apps/server/src/routes/api.ts`：JSON API，当前提供 `GET /api/health`
 - `apps/server/scripts/copy-dashboard.mjs`：构建时把 `apps/dashboard/dist` 复制到 `apps/server/dist/public`
 - `apps/dashboard/`：Vite + React SPA，入口 `src/main.tsx`，路由 `src/router.tsx`
@@ -51,4 +54,5 @@
 ## 约定
 
 - tsconfig 开启 `verbatimModuleSyntax` + `isolatedModules`：类型导入必须使用 `import type`
+- 构建必须保留 tsdown 的 `unbundle: true` 与 `root: "src"`，否则 `dist` 中不会保留插件文件，运行时无法发现插件
 - 每次完成一次完整修改后提交到 Git，使用语义化提交（conventional commits），Commit Message 末尾以 `Assisted-By: [Agent Name]:[Model Name]` 注明所用 Agent

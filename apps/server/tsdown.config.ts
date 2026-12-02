@@ -1,7 +1,9 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-    entry: "src/main.ts",
+    entry: ["src/main.ts", "src/plugins/*/index.ts"],
+    unbundle: true,
+    root: "src",
     minify: true,
     dts: false,
     exports: false,

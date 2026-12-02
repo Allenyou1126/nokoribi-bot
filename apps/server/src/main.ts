@@ -5,6 +5,10 @@ import type { Intent } from "qq-official-bot";
 import { createApp } from "@/app";
 import { getConfig, getConfigFile, initConfig } from "@/libs/config";
 import { getLogger, setupLogger } from "@/libs/logger";
+import { loadPlugins } from "@/libs/plugin-loader";
+import type { LoadedPlugin } from "@/libs/plugin-loader";
+
+import { createCommandRegistry } from "./libs/command";
 
 // Load config
 await initConfig();
@@ -21,9 +25,6 @@ logger.info(
         : `Loaded config from ${configFile}`
 );
 
-// Setup Hono
-const app = createApp();
-
 // Setup QQBot
 const bot = new Bot({
     appid: config.qq.appId,
@@ -37,8 +38,33 @@ const bot = new Bot({
     removeAt: true,
 });
 
-// Register modules.
-// TODO: 实现模块注册逻辑
+// Setup command registry
+const commandRegistry = createCommandRegistry({ caseSensitive: false });
+
+// Discover and initialize plugins.
+let plugins: readonly LoadedPlugin[];
+try {
+    plugins = await loadPlugins({ bot, cmd: commandRegistry });
+} catch (error) {
+    if (error instanceof Error) {
+        if (error.cause === undefined) {
+            logger.fatal(error.message);
+        } else {
+            logger.fatal(error.message, error.cause);
+        }
+    } else {
+        logger.fatal("Failed to load plugins.", error);
+    }
+    process.exit(1);
+}
+logger.info(
+    plugins.length === 0
+        ? "No plugins discovered."
+        : `Loaded plugins: ${plugins.map((plugin) => plugin.id).join(", ")}`
+);
+
+// Setup Hono after plugins so plugin-provided API routes are mounted.
+const app = createApp();
 
 // Start up
 const server = serve(
@@ -78,9 +104,9 @@ function terminateApp(reason?: string) {
         await Promise.all([stopHono(), bot.stop()])
             .catch((error) => {
                 if (error instanceof Error) {
-                    logger.error("Failed to terminate APP.", error.message);
+                    logger.fatal("Failed to terminate APP.", error.message);
                 } else {
-                    logger.error("Unknown error occured during terminating.");
+                    logger.fatal("Unknown error occured during terminating.");
                 }
                 process.exit(1);
             })
