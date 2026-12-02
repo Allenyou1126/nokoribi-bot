@@ -11,6 +11,21 @@ const ConfigSchema = z.object({
         .enum(["error", "warn", "info", "debug"])
         .describe("Minimum log level print to console")
         .default("info"),
+    server: z
+        .object({
+            listen: z
+                .union([z.ipv4(), z.ipv6()])
+                .describe("Address to listen on.")
+                .default("0.0.0.0"),
+            port: z.coerce
+                .number()
+                .int()
+                .min(1)
+                .max(65535)
+                .describe("Port to listen on")
+                .default(15156),
+        })
+        .prefault({}),
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
@@ -69,17 +84,23 @@ async function loadConfig(): Promise<AppConfig> {
     return result.data;
 }
 
-let configPromise: Promise<AppConfig> | undefined;
+let configInstance: AppConfig | undefined;
+
+export function getConfig(): AppConfig {
+    if (configInstance === undefined) {
+        console.error("Config not initialized!");
+        process.exit(1);
+    }
+    return configInstance;
+}
 
 /** 获取进程内缓存的配置；加载失败时打印错误并退出。 */
-export function getConfig(): Promise<AppConfig> {
-    configPromise ??= loadConfig().catch((error: unknown) => {
+export async function initConfig() {
+    configInstance = await loadConfig().catch((error: unknown) => {
         console.error("Load config failed.");
         if (error instanceof Error) {
             console.log(`${error.name}: ${error.message}`);
         }
         process.exit(1);
     });
-
-    return configPromise;
 }

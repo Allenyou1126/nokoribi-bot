@@ -1,7 +1,7 @@
 import type { Logger } from "log4js";
 import log4js from "log4js";
 
-import type { LogLevel } from "@/libs/config";
+import { getConfig } from "@/libs/config";
 
 const LOG_PATTERN = "%[[%d{yyyy-MM-dd hh:mm:ss.SSS}] [%p] [%c]%] %m";
 
@@ -11,7 +11,8 @@ const LOG_PATTERN = "%[[%d{yyyy-MM-dd hh:mm:ss.SSS}] [%p] [%c]%] %m";
  * qq-official-bot 内部同样使用 log4js，初始化之后再创建 Bot，
  * SDK 的日志就会复用这里的 appender 配置。
  */
-export function setupLogger(level: LogLevel): void {
+export function setupLogger(): void {
+    const config = getConfig();
     log4js.configure({
         appenders: {
             console: {
@@ -25,7 +26,7 @@ export function setupLogger(level: LogLevel): void {
         categories: {
             default: {
                 appenders: ["console"],
-                level,
+                level: config.logLevel,
             },
         },
     });

@@ -1,22 +1,31 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 
-import { getConfig } from "@/libs/config";
+import { getConfig, initConfig } from "@/libs/config";
 import { getLogger, setupLogger } from "@/libs/logger";
 import { logger as httpLogger } from "@/middlewares/logger";
 
-const config = await getConfig();
+// Load config
+await initConfig();
+const config = getConfig();
 
-setupLogger(config.logLevel);
-
+// setupLogger
+setupLogger();
 const logger = getLogger("main");
-const app = new Hono();
 
+const app = new Hono();
 app.use(httpLogger());
 
-const server = serve(app, (info) => {
-    logger.info(`Server listening on port ${info.port} (${info.address})`);
-});
+const server = serve(
+    {
+        fetch: app.fetch,
+        port: config.server.port,
+        hostname: config.server.listen,
+    },
+    (info) => {
+        logger.info(`Server listening on ${info.address}:${info.port}`);
+    }
+);
 
 process.on("SIGINT", () => {
     logger.info("Received SIGINT, shutting down");
