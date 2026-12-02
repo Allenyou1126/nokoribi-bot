@@ -71,11 +71,11 @@ export function DashboardPage() {
                                 aria-hidden="true"
                             />
                         </div>
-                        <p className="pulse-card__status" role="status">
+                        <output className="pulse-card__status">
                             {state.status === "loading" && "正在连接 API"}
                             {state.status === "online" && "API 已连接"}
                             {state.status === "offline" && "API 未连接"}
-                        </p>
+                        </output>
                         <p className="pulse-card__hint">
                             {state.status === "loading" &&
                                 "正在等待 Hono 服务响应…"}

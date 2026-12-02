@@ -23,7 +23,7 @@ export function logger(): MiddlewareHandler {
 
         await next();
 
-        const status = c.res.status;
+        const { status } = c.res;
         const elapsed = formatElapsed(start);
 
         const message = `${method} ${path} ${status} ${elapsed}`;

@@ -1,4 +1,11 @@
 import { NavLink, Outlet } from "react-router";
+import type { NavLinkRenderProps } from "react-router";
+
+function navLinkClassName({ isActive }: NavLinkRenderProps): string {
+    return isActive
+        ? "site-nav__link site-nav__link--active"
+        : "site-nav__link";
+}
 
 export function AppLayout() {
     return (
@@ -13,15 +20,7 @@ export function AppLayout() {
                 </NavLink>
 
                 <nav className="site-nav" aria-label="主导航">
-                    <NavLink
-                        to="/"
-                        end
-                        className={({ isActive }) =>
-                            isActive
-                                ? "site-nav__link site-nav__link--active"
-                                : "site-nav__link"
-                        }
-                    >
+                    <NavLink to="/" end className={navLinkClassName}>
                         概览
                     </NavLink>
                     <span className="site-nav__soon">插件 · 规划中</span>

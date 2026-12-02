@@ -1,10 +1,10 @@
-export interface HealthResponse {
+export type HealthResponse = {
     status: "ok";
     service: string;
     version: string;
     uptime: number;
     timestamp: string;
-}
+};
 
 export async function fetchHealth(
     signal?: AbortSignal

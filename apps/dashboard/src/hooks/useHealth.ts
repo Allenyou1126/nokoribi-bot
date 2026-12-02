@@ -1,46 +1,58 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { fetchHealth, type HealthResponse } from "@/lib/api";
+import { fetchHealth } from "@/lib/api";
+import type { HealthResponse } from "@/lib/api";
 
 type HealthState =
     | { status: "loading" }
     | { status: "online"; data: HealthResponse }
     | { status: "offline"; message: string };
 
-interface UseHealthResult {
+type UseHealthResult = {
     state: HealthState;
     refresh: () => void;
-}
+};
 
 export function useHealth(): UseHealthResult {
     const [state, setState] = useState<HealthState>({ status: "loading" });
-    const [requestId, setRequestId] = useState(0);
+    const controllerRef = useRef<AbortController | null>(null);
 
-    const refresh = useCallback(() => {
-        setRequestId((value) => value + 1);
-    }, []);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        setState({ status: "loading" });
-
-        fetchHealth(controller.signal)
-            .then((data) => {
+    const load = useCallback(async (signal: AbortSignal) => {
+        try {
+            const data = await fetchHealth(signal);
+            if (!signal.aborted) {
                 setState({ status: "online", data });
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) {
-                    return;
-                }
+            }
+        } catch (error: unknown) {
+            if (!signal.aborted) {
                 setState({
                     status: "offline",
                     message:
                         error instanceof Error ? error.message : "未知错误",
                 });
-            });
+            }
+        }
+    }, []);
 
-        return () => controller.abort();
-    }, [requestId]);
+    useEffect(() => {
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        // oxlint-disable-next-line react/set-state-in-effect -- 首屏请求必须在 effect 中发起，状态更新发生在 await 之后
+        void load(controller.signal);
+
+        return () => {
+            controllerRef.current?.abort();
+        };
+    }, [load]);
+
+    const refresh = useCallback(() => {
+        controllerRef.current?.abort();
+
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        setState({ status: "loading" });
+        void load(controller.signal);
+    }, [load]);
 
     return { state, refresh };
 }

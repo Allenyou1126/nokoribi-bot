@@ -427,6 +427,7 @@ button {
 }
 
 .pulse-card__status {
+    display: block;
     margin: 1.4rem 0 0.35rem;
     font-family: var(--serif);
     font-size: 1.6rem;

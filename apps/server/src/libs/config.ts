@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import z from "zod";
+import { z } from "zod";
 
 const CONFIG_FILE = "nokoribi.config.json";
-const ENV_TEMPLATE_PATTERN = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
+const ENV_TEMPLATE_PATTERN = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/gu;
 
 const ConfigSchema = z.object({
     logLevel: z
@@ -56,7 +56,7 @@ function interpolateEnv(value: unknown): unknown {
         );
     }
     if (Array.isArray(value)) {
-        return value.map(interpolateEnv);
+        return value.map((item) => interpolateEnv(item));
     }
     if (typeof value === "object" && value !== null) {
         return Object.fromEntries(
@@ -92,6 +92,7 @@ async function findConfigFile(
     while (true) {
         const filePath = path.join(dir, CONFIG_FILE);
         try {
+            // oxlint-disable-next-line no-await-in-loop -- 需要逐级向上串行探测配置文件
             return { text: await readFile(filePath, "utf8"), filePath };
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "ENOENT") {

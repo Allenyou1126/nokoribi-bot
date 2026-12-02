@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
-import { Bot, ReceiverMode, type Intent } from "qq-official-bot";
+import { Bot, ReceiverMode } from "qq-official-bot";
+import type { Intent } from "qq-official-bot";
 
 import { createApp } from "@/app";
 import { getConfig, getConfigFile, initConfig } from "@/libs/config";
@@ -75,9 +76,9 @@ function terminateApp(reason?: string) {
             logger.info(reason);
         }
         await Promise.all([stopHono(), bot.stop()])
-            .catch((err) => {
-                if (err instanceof Error) {
-                    logger.error("Failed to terminate APP.", err.message);
+            .catch((error) => {
+                if (error instanceof Error) {
+                    logger.error("Failed to terminate APP.", error.message);
                 } else {
                     logger.error("Unknown error occured during terminating.");
                 }

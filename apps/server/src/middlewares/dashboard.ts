@@ -15,7 +15,10 @@ function findStaticRoot(): string | undefined {
         path.resolve(import.meta.dirname, "../../dashboard/dist"),
     ].filter((candidate): candidate is string => Boolean(candidate));
 
-    return candidates.find((root) => existsSync(path.join(root, "index.html")));
+    return candidates.find(
+        // oxlint-disable-next-line node/no-sync -- 启动时一次性探测静态目录，同步检查成本可忽略
+        (root) => existsSync(path.join(root, "index.html"))
+    );
 }
 
 /**
@@ -36,17 +39,17 @@ export function serveDashboard(app: Hono): void {
 
     app.use("*", async (c, next) => {
         if (isApiPath(c.req.path)) {
-            return next();
+            return await next();
         }
-        return assets(c, next);
+        return await assets(c, next);
     });
     app.get("*", async (c, next) => {
         const acceptsHtml =
             c.req.header("Accept")?.includes("text/html") ?? false;
         if (isApiPath(c.req.path) || !acceptsHtml) {
-            return next();
+            return await next();
         }
-        return fallback(c, next);
+        return await fallback(c, next);
     });
 
     logger.info(`Serving dashboard from ${root}`);
