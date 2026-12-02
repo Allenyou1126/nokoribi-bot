@@ -1,80 +1,36 @@
-import { createColoredLogHandler } from "@fraqjs/color-log";
-import { Context } from "@fraqjs/fraq";
-import KyselyPlugin from "@fraqjs/plugin-kysely";
-import MessageStorePlugin from "@fraqjs/plugin-message-store";
-import RandomPlugin from "@fraqjs/plugin-random";
+import { serve } from "@hono/node-server";
+import { Hono } from "hono";
 
-import config from "./config";
-import FurryImagePlugin from "./plugins/furry-image";
-import FurryImageAdminPlugin from "./plugins/furry-image/admin";
-import FurryImageFurCPCSpecialPlugin from "./plugins/furry-image/furcpc-special";
-import StatusPlugin from "./plugins/status";
-import VVPicPlugin from "./plugins/vv-pic";
-import XCPCGroupManagerPlugin from "./plugins/xcpc-group-manager";
+import { getConfig } from "@/libs/config";
+import { getLogger, setupLogger } from "@/libs/logger";
 
-const ctx = Context.fromUrl(config.milky.baseUrl, {
-    accessToken: config.milky.accessToken,
-    logHandler: createColoredLogHandler({
-        minLevel: config.logLevel,
-    }),
-    routing: {
-        activationResolver: (route, session) => {
-            if (session.raw.message_scene === "temp") {
-                return [];
-            }
-            if (session.raw.message_scene === "friend") {
-                return [{ type: "prefix", prefix: "/" }];
-            }
-            return [
-                { type: "mention", prefix: "/" },
-                { type: "mention" },
-                { type: "prefix", prefix: "/" },
-            ];
-        },
-    },
+const config = await getConfig().catch((error: unknown) => {
+    setupLogger("info");
+    getLogger("config").fatal("Failed to load config", error);
+    process.exit(1);
 });
-ctx.install(KyselyPlugin, {
-    sqliteUrl: `file:${config.dbPath}`,
-    nodeSqliteOptions: {
-        enableForeignKeyConstraints: true,
-        readBigInts: false,
-    },
-});
-ctx.install(MessageStorePlugin, {
-    autoFlush: {
-        enabled: false,
-    },
-    listenRecall: true,
-});
-ctx.install(RandomPlugin);
-ctx.install(FurryImagePlugin);
-ctx.install(VVPicPlugin);
-ctx.install(XCPCGroupManagerPlugin);
 
-const groupChatCtx = ctx.fork("group", {
-    message_receive: ({ data }) => data.message_scene === "group",
-    group_nudge: ({ self_id, data }) =>
-        data.receiver_id !== data.sender_id && data.receiver_id === self_id,
-});
-groupChatCtx.on("message_receive", () => {});
+setupLogger(config.logLevel);
 
-const privateChatCtx = ctx.fork("private", {
-    message_receive: ({ data }) => data.message_scene === "friend",
-    friend_nudge: ({ data }) => data.is_self_receive,
-});
-privateChatCtx.on("message_receive", () => {});
+const logger = getLogger("main");
+const app = new Hono();
 
-const superUserCtx = ctx.fork("super_user", {
-    message_receive: ({ data }) => config.superuser.includes(data.sender_id),
+const server = serve(app, (info) => {
+    logger.info(`Server listening on port ${info.port} (${info.address})`);
 });
-superUserCtx.install(StatusPlugin);
-superUserCtx.install(FurryImageAdminPlugin);
 
-const FurCPCCtx = groupChatCtx.fork("fur_cpc", {
-    message_receive: ({ data }) =>
-        data.message_scene === "group" &&
-        config.furcpcId.includes(data.group.group_id),
+process.on("SIGINT", () => {
+    logger.info("Received SIGINT, shutting down");
+    server.close();
+    process.exit(0);
 });
-FurCPCCtx.install(FurryImageFurCPCSpecialPlugin);
-
-ctx.start();
+process.on("SIGTERM", () => {
+    logger.info("Received SIGTERM, shutting down");
+    server.close((error) => {
+        if (error) {
+            logger.error("Failed to close server", error);
+            process.exit(1);
+        }
+        process.exit(0);
+    });
+});

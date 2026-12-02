@@ -1,21 +1,15 @@
 {
     "compilerOptions": {
         "target": "esnext",
-        "lib": [
-            "es2023"
-        ],
+        "lib": ["es2023"],
         "moduleDetection": "force",
         "module": "preserve",
         "moduleResolution": "bundler",
         "paths": {
-            "@/*": [
-                "./src/*"
-            ]
+            "@/*": ["./src/*"]
         },
         "resolveJsonModule": true,
-        "types": [
-            "node"
-        ],
+        "types": ["node"],
         "strict": true,
         "noUnusedLocals": true,
         "declaration": true,
@@ -25,12 +19,6 @@
         "verbatimModuleSyntax": true,
         "skipLibCheck": true
     },
-    "include": [
-        "src",
-        "./*.config.ts"
-    ],
-    "exclude": [
-        "node_modules",
-        "dist"
-    ]
+    "include": ["src", "./*.config.ts"],
+    "exclude": ["node_modules", "dist"]
 }
