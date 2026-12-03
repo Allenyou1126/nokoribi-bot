@@ -9,6 +9,12 @@ import type { DatabaseSchema } from "../src/libs/database/schema";
 import { SchemaRegistry } from "../src/libs/database/schema";
 import { KeywordBombGame } from "../src/plugins/keyword-bomb/game";
 import {
+    buildCorrectMarkdown,
+    buildPlainRules,
+    buildRulesMarkdown,
+    buildSubmitAnswerButton,
+} from "../src/plugins/keyword-bomb/messages";
+import {
     KeywordBombStore,
     registerKeywordBombSchema,
 } from "../src/plugins/keyword-bomb/store";
@@ -45,8 +51,51 @@ async function seedConfig(store: KeywordBombStore): Promise<void> {
     });
 }
 
-async function main(): Promise<void> {
-    const { db, store } = await createStore();
+function testMessages(): void {
+    const rulesConfig = {
+        delayMinSeconds: 3,
+        delayMaxSeconds: 8,
+        muteSeconds: 120,
+    };
+    const rules = buildRulesMarkdown(rulesConfig);
+    assert.ok(rules.includes("3–8 秒"), "rules must use the configured delay");
+    assert.ok(
+        rules.includes("120 秒（2 分钟）"),
+        "rules must use the configured mute duration"
+    );
+    assert.ok(
+        rules.includes("随机等待") && rules.includes("延迟"),
+        "rules must describe the delayed mute"
+    );
+    assert.ok(
+        rules.includes("/keyword-bomb-answer"),
+        "rules must show the answer command"
+    );
+    assert.ok(
+        !rules.includes("5–15 秒") && !rules.includes("600 秒"),
+        "rules must not use default values"
+    );
+
+    const plainRules = buildPlainRules(rulesConfig);
+    assert.ok(plainRules.includes("3–8 秒"));
+    assert.ok(plainRules.includes("120 秒（2 分钟）"));
+    assert.ok(plainRules.includes("/keyword-bomb-answer"));
+    assert.ok(!plainRules.includes("**"), "plain fallback must not use bold");
+
+    const correct = buildCorrectMarkdown("秘密");
+    assert.ok(correct.includes("秘密"));
+    assert.ok(correct.includes("关闭"));
+
+    const button = buildSubmitAnswerButton();
+    assert.equal(button.type, "button");
+    const action = button.data.action as Record<string, unknown>;
+    assert.equal(action.type, 2);
+    assert.deepEqual(action.permission, { type: 2 });
+    assert.equal(action.data, "/keyword-bomb-answer ");
+    assert.equal(action.enter, false);
+}
+
+async function testGame(store: KeywordBombStore): Promise<void> {
     const muteCalls: MuteCall[] = [];
     const cancelCalls: string[] = [];
     const game = new KeywordBombGame({
@@ -121,6 +170,7 @@ async function main(): Promise<void> {
     assert.deepEqual(correct, { status: "correct", keyword: "秘密" });
     assert.equal(await store.get(GROUP_ID), undefined);
     assert.deepEqual(cancelCalls, [GROUP_ID]);
+
     assert.deepEqual(
         await game.answer({
             groupId: GROUP_ID,
@@ -131,8 +181,15 @@ async function main(): Promise<void> {
         { status: "not-configured" }
     );
 
+    await store.upsert({ groupId: "empty-group", keywords: [] });
+    assert.deepEqual(await game.start("empty-group"), {
+        status: "not-configured",
+    });
+}
+
+async function testMuteFailure(store: KeywordBombStore): Promise<void> {
     await seedConfig(store);
-    const failingGame = new KeywordBombGame({
+    const game = new KeywordBombGame({
         store,
         cancelGroup: () => {
             // 该用例只验证 mute 失败结果。
@@ -140,7 +197,7 @@ async function main(): Promise<void> {
         muteMember: () => Promise.reject(new Error("mute rejected")),
     });
     assert.deepEqual(
-        await failingGame.answer({
+        await game.answer({
             groupId: GROUP_ID,
             memberOpenid: "member-3",
             guess: "错误",
@@ -148,15 +205,13 @@ async function main(): Promise<void> {
         }),
         { status: "wrong", muted: false, error: "mute rejected" }
     );
+}
 
-    await store.upsert({
-        groupId: "empty-group",
-        keywords: [],
-    });
-    assert.deepEqual(await game.start("empty-group"), {
-        status: "not-configured",
-    });
-
+async function main(): Promise<void> {
+    testMessages();
+    const { db, store } = await createStore();
+    await testGame(store);
+    await testMuteFailure(store);
     await db.destroy();
     console.log("keyword-bomb game smoke test passed");
 }
