@@ -1,3 +1,5 @@
+/* oxlint-disable max-lines -- 统一维护 Dashboard API 客户端，按模块追加类型与函数 */
+
 export type DatabaseHealth = {
     driver: "sqlite";
     status: "ok";
@@ -260,4 +262,77 @@ export async function deleteKeywordBombConfig(groupId: string): Promise<void> {
     if (!response.ok && response.status !== 404) {
         throw new ApiError(response.status, errorMessage(response));
     }
+}
+
+export type JoinApprovalGroup = {
+    groupId: string;
+    name: string;
+    configured: boolean;
+    enabled: boolean;
+    updatedAt: string;
+};
+
+export type JoinApprovalGroupsResponse = {
+    groups: JoinApprovalGroup[];
+};
+
+export type JoinApprovalConfig = {
+    groupId: string;
+    enabled: boolean;
+    keywordsEnabled: boolean;
+    keywords: string[];
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type JoinApprovalConfigInput = {
+    enabled?: boolean;
+    keywordsEnabled?: boolean;
+    keywords?: string[];
+};
+
+export async function fetchJoinApprovalGroups(
+    signal?: AbortSignal
+): Promise<JoinApprovalGroup[]> {
+    const response = await apiFetch("/api/join-approval/groups", { signal });
+    if (!response.ok) {
+        throw new ApiError(response.status, errorMessage(response));
+    }
+    const data = (await response.json()) as JoinApprovalGroupsResponse;
+    return data.groups;
+}
+
+export async function fetchJoinApprovalConfig(
+    groupId: string,
+    signal?: AbortSignal
+): Promise<JoinApprovalConfig | null> {
+    const response = await apiFetch(
+        `/api/join-approval/${encodeURIComponent(groupId)}`,
+        { signal }
+    );
+    if (response.status === 404) {
+        return null;
+    }
+    if (!response.ok) {
+        throw new ApiError(response.status, errorMessage(response));
+    }
+    return (await response.json()) as JoinApprovalConfig;
+}
+
+export async function saveJoinApprovalConfig(
+    groupId: string,
+    input: JoinApprovalConfigInput
+): Promise<JoinApprovalConfig> {
+    const response = await apiFetch(
+        `/api/join-approval/${encodeURIComponent(groupId)}`,
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+        }
+    );
+    if (!response.ok) {
+        throw new ApiError(response.status, errorMessage(response));
+    }
+    return (await response.json()) as JoinApprovalConfig;
 }

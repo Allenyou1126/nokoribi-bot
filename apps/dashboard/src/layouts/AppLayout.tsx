@@ -1,5 +1,5 @@
 import { useMediaQuery } from "@mantine/hooks";
-import { Bomb, LayoutDashboard, Menu, PawPrint } from "lucide-react";
+import { Bomb, LayoutDashboard, Menu, PawPrint, UserCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
@@ -27,6 +27,9 @@ function pageLabel(pathname: string): string {
     }
     if (pathname === "/furry-image") {
         return "毛毛图库";
+    }
+    if (pathname === "/join-approval") {
+        return "入群审批";
     }
     if (pathname === "/forbidden") {
         return "权限不足";
@@ -134,6 +137,18 @@ function Rail({ user, state, closeNav, inert }: RailProps) {
                 >
                     <Bomb className="rail__icon" size={18} strokeWidth={1.8} />
                     <span className="rail__label">猜词炸弹</span>
+                </NavLink>
+                <NavLink
+                    className="rail__link"
+                    to="/join-approval"
+                    onClick={closeNav}
+                >
+                    <UserCheck
+                        className="rail__icon"
+                        size={18}
+                        strokeWidth={1.8}
+                    />
+                    <span className="rail__label">入群审批</span>
                 </NavLink>
             </nav>
 
