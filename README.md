@@ -468,6 +468,64 @@ QQ 私聊：
 - 缺少或无效 Token 返回 401；不是该群群主/管理员返回 403；请求体或数值非法返回 400。
 - 更新或删除配置会取消该群尚未执行的禁言任务。
 
+### join-approval 群配置
+
+所有路由都需要 Bearer Token，并要求 Token 对应用户是目标群的群主或管理员。
+`:groupId` 是 QQ 群 `group_openid`，不是群号。等级条件当前只有 Dashboard
+占位，不参与 API 或审批判定。
+
+| 方法  | 路径                          | 说明                                                                    |
+| ----- | ----------------------------- | ----------------------------------------------------------------------- |
+| `GET` | `/api/join-approval/groups`   | 返回当前用户可管理的已知群；普通用户逐群校验群主/管理员，超级用户看全部 |
+| `GET` | `/api/join-approval/:groupId` | 读取该群配置；未配置返回 404                                            |
+| `PUT` | `/api/join-approval/:groupId` | 创建或部分更新配置；字段均可选，省略时沿用已有值                        |
+
+`GET /groups` 返回：
+
+```json
+{
+    "groups": [
+        {
+            "groupId": "group-openid",
+            "name": "群名或群 …掩码",
+            "configured": true,
+            "enabled": true,
+            "updatedAt": "2026-12-04T00:00:00.000Z"
+        }
+    ]
+}
+```
+
+`PUT` 请求体：
+
+```json
+{
+    "enabled": true,
+    "keywordsEnabled": true,
+    "keywords": ["ICPC", "XCPC"]
+}
+```
+
+响应为完整配置：
+
+```json
+{
+    "groupId": "group-openid",
+    "enabled": true,
+    "keywordsEnabled": true,
+    "keywords": ["ICPC", "XCPC"],
+    "createdAt": "2026-12-04T00:00:00.000Z",
+    "updatedAt": "2026-12-04T00:00:00.000Z"
+}
+```
+
+- `keywords` 会被 trim、去空并按大小写不敏感去重；单群最多 200 个，单个最多 100 字符。
+- `enabled=true` 时必须 `keywordsEnabled=true` 且至少有一个关键词，否则返回 400。
+- `enabled=false` 时允许保存空关键词，便于先准备条件再开启。
+- 缺少或无效 Token 返回 401；不是该群群主/管理员返回 403；未配置返回 404；请求体非法返回 400。
+- 不提供 DELETE；关闭开关保留配置，重新开启即可恢复。
+- 等级条件没有数据源：API 不接收等级字段，Dashboard 中的阈值输入框仅为禁用占位。
+
 ### furry-image 管理
 
 所有路由都需要 Bearer Token，并要求 Token 对应用户拥有 `furry-image` 角色；
@@ -586,10 +644,10 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 
 群聊命令：
 
-| 命令 | 说明 |
-| --- | --- |
-| `/keyword-bomb-start` | 群主/管理员用当前群已配置的炸弹词开局，发送 Markdown 规则与「提交答案」按钮；重复执行静默忽略 |
-| `/keyword-bomb-answer <猜测>` | 提交猜测；猜错禁言 1 分钟，猜中删除配置并关闭游戏 |
+| 命令                          | 说明                                                                                          |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `/keyword-bomb-start`         | 群主/管理员用当前群已配置的炸弹词开局，发送 Markdown 规则与「提交答案」按钮；重复执行静默忽略 |
+| `/keyword-bomb-answer <猜测>` | 提交猜测；猜错禁言 1 分钟，猜中删除配置并关闭游戏                                             |
 
 - start 不会创建配置或生成答案，需要先通过 `/api/keyword-bomb/:groupId` 或 Dashboard 配置炸弹词。
 - 配置存在即视为猜词炸弹已生效；start 只负责公告和按钮，不是启用/停用开关。
@@ -612,6 +670,41 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 单群最多 200 个关键词，单个关键词最多 100 字符。运行前提：机器人已开启群内全部消息接收，并且是群管理员、具备群成员禁言接口权限。
 
 升级说明：首次启动时会检测旧版 `keyword_mute_groups` 表；如果存在且新表不存在，会原地改名复用并保留已有配置。
+
+### join-approval
+
+按群自动审批入群申请：机器人收到 `GROUP_JOIN_REQUEST` 事件后，满足该群已启用条件时调用审批接口通过；未命中的申请保持待处理，**不会自动拒绝**。
+
+- 只有 `join_approval_groups.enabled=1` 的群会处理；关闭总开关保留配置。
+- 当前可用条件只有「加群备注关键词」：`verify_info.verify_message` 与 `review_qa_list[].answer` 中任意一个关键词命中即通过，大小写不敏感。
+- 开启自动审批前必须启用关键词条件并至少有一个关键词；否则 API 返回 400，Dashboard 阻止开启并提示。
+- 收到带 `auto_approved` 的事件时跳过；审批失败记 warn，不重试、不影响进程。
+- 运行前提：机器人是群管理员，并已订阅 `GROUP_MEMBER_EVENT`（当前 `main.ts` 已包含）。
+- 官方入群申请事件不提供 QQ 等级，SDK 也没有查询接口；Dashboard 中的等级条件为禁用占位，不读取、不保存、不参与判定。
+- 已知群来自 `message.group`、机器人入群事件和入群申请；群名通过 `bot.getGroupInfo` 读取（白名单能力），失败回退为 `群 <掩码 openid>`，刷新节流 24 小时。
+- 关键词匹配是弱校验，备注可被伪造；`risk_tips` 本版不参与判定，不应把本插件当作唯一安全措施。
+- Dashboard 页面为 `/join-approval`，入口在左侧「入群审批」。
+
+配置表 `join_approval_groups`：
+
+| 列                          | 说明                                    |
+| --------------------------- | --------------------------------------- |
+| `group_id`                  | QQ 群 `group_openid`，主键              |
+| `enabled`                   | 自动审批总开关，0/1                     |
+| `keywords_enabled`          | 关键词条件开关，0/1                     |
+| `keywords`                  | JSON 字符串数组，例如 `["ICPC","省赛"]` |
+| `created_at` / `updated_at` | ISO 时间                                |
+
+已知群表 `join_approval_known_groups`：
+
+| 列                | 说明                             |
+| ----------------- | -------------------------------- |
+| `group_id`        | QQ 群 `group_openid`，主键       |
+| `group_name`      | 最近一次从 QQ 读到的群名，可为空 |
+| `last_seen_at`    | 最近一次收到群消息/入群事件      |
+| `name_updated_at` | 最近一次群名刷新时间，可为空     |
+
+单群最多 200 个关键词，单个关键词最多 100 字符。群列表首次可能为空，需要机器人收到目标群的消息、入群事件或入群申请后才会出现。
 
 ## Bot 消息与命令
 
@@ -675,10 +768,12 @@ export default definePlugin({
 | `pnpm format`    | oxfmt 格式化整个仓库                    |
 
 当前没有测试框架；认证相关改动可运行 `test:auth`，keyword-bomb 相关改动可运行
-`test:keyword-bomb`（配置 API）与 `test:keyword-bomb-game`（猜词逻辑、消息与命令）：
+`test:keyword-bomb`（配置 API）与 `test:keyword-bomb-game`（猜词逻辑、消息与命令），
+join-approval 相关改动可运行 `test:join-approval`（配置 API、群组列表、目录、判定与审批处理器）：
 
 ```bash
 pnpm --filter @nokoribi/server run test:auth
 pnpm --filter @nokoribi/server run test:keyword-bomb
 pnpm --filter @nokoribi/server run test:keyword-bomb-game
+pnpm --filter @nokoribi/server run test:join-approval
 ```
