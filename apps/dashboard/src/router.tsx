@@ -3,6 +3,7 @@ import { createBrowserRouter } from "react-router";
 import { RequireAuth } from "@/components/RequireAuth";
 import { AppLayout } from "@/layouts/AppLayout";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { ForbiddenPage } from "@/pages/ForbiddenPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
@@ -19,6 +20,7 @@ export const router = createBrowserRouter([
                 element: <AppLayout />,
                 children: [
                     { index: true, element: <DashboardPage /> },
+                    { path: "forbidden", element: <ForbiddenPage /> },
                     { path: "*", element: <NotFoundPage /> },
                 ],
             },

@@ -1,4 +1,3 @@
-import "@fontsource-variable/fraunces";
 import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/space-grotesk";
@@ -12,11 +11,11 @@ import { RouterProvider } from "react-router/dom";
 
 import { AuthProvider } from "@/auth/AuthProvider";
 import { router } from "@/router";
-import { ThemeColorSync } from "@/theme/ThemeColorSync";
 import { cssVariablesResolver, theme } from "@/theme/theme";
+import { ThemeColorSync } from "@/theme/ThemeColorSync";
 
 import "@/styles/tokens.css";
-import "@/styles/global.css";
+import "@/styles/shell.css";
 
 const colorSchemeManager = localStorageColorSchemeManager({
     key: "nokoribi.color-scheme.v1",

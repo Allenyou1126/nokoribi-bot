@@ -1,8 +1,13 @@
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import { useAuth } from "@/auth/useAuth";
+import { AuthLoading } from "@/components/AuthLoading";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
+import { useHealth } from "@/hooks/useHealth";
+import type { HealthState } from "@/hooks/useHealth";
 import { ApiError } from "@/lib/api";
 
 type LoginLocationState = {
@@ -11,16 +16,6 @@ type LoginLocationState = {
         search?: string;
         hash?: string;
     };
-};
-
-type LoginPanelProps = {
-    readonly token: string;
-    readonly visible: boolean;
-    readonly errorMessage: string | null;
-    readonly submitting: boolean;
-    readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-    readonly onTokenChange: (event: ChangeEvent<HTMLInputElement>) => void;
-    readonly onToggleVisible: () => void;
 };
 
 function resolveRedirect(state: unknown): string {
@@ -34,93 +29,196 @@ function resolveRedirect(state: unknown): string {
     return `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`;
 }
 
-function LoginPanel({
-    token,
-    visible,
-    errorMessage,
-    submitting,
-    onSubmit,
-    onTokenChange,
-    onToggleVisible,
-}: LoginPanelProps) {
+function healthLabel(status: HealthState["status"]): string {
+    if (status === "online") {
+        return "API 在线";
+    }
+    if (status === "loading") {
+        return "检测中";
+    }
+    return "API 离线";
+}
+
+function healthDotClass(status: HealthState["status"]): string {
+    if (status === "online") {
+        return "status-dot status-dot--online status-dot--sm";
+    }
+    if (status === "loading") {
+        return "status-dot status-dot--loading status-dot--sm";
+    }
+    return "status-dot status-dot--offline status-dot--sm";
+}
+
+function healthPillClass(status: HealthState["status"]): string {
+    if (status === "online") {
+        return "pill pill--success";
+    }
+    if (status === "loading") {
+        return "pill pill--primary";
+    }
+    return "pill pill--danger";
+}
+
+function LoginBrand() {
     return (
-        <section className="login__panel" aria-labelledby="login-title">
-            <div className="login__brand">
-                <span className="brand__mark" aria-hidden="true" />
-                <span className="brand__text">
+        <section className="login__brand" aria-labelledby="login-brand-title">
+            <img
+                className="login__watermark"
+                src="/fox-mark.svg"
+                alt=""
+                aria-hidden="true"
+            />
+
+            <Link className="brand" to="/" aria-label="Nokoribi">
+                <img
+                    className="brand__mark"
+                    src="/fox-mark.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                />
+                <span>
                     <span className="brand__name">Nokoribi</span>
-                    <span className="brand__sub">残り火 / control plane</span>
+                    <span className="brand__sub">Bot Console</span>
                 </span>
+            </Link>
+
+            <div className="login__statement">
+                <h1 id="login-brand-title">
+                    连接你的
+                    <br />
+                    <em>Bot 控制面。</em>
+                </h1>
+                <p>
+                    插件、群组与运行状态，都在同一个信号里。Token
+                    只显示一次，请妥善保管。
+                </p>
             </div>
-
-            <p className="eyebrow">
-                <span>01</span>
-                Sign in with token
-            </p>
-            <h1 id="login-title">
-                凭 Token，
-                <br />
-                <em>进入控制台。</em>
-            </h1>
-            <p className="login__lede">
-                在 QQ 私聊 Bot，发送 <code>/token</code> 获取 API
-                Token。Token 只显示一次，请妥善保管。
-            </p>
-
-            <form className="login__form" onSubmit={onSubmit}>
-                <label className="login__label" htmlFor="auth-token">
-                    API Token
-                </label>
-                <div className="login__input-row">
-                    <input
-                        id="auth-token"
-                        className="login__input"
-                        type={visible ? "text" : "password"}
-                        value={token}
-                        onChange={onTokenChange}
-                        placeholder="nkb_..."
-                        autoComplete="off"
-                        autoCapitalize="off"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        disabled={submitting}
-                    />
-                    <button
-                        type="button"
-                        className="login__toggle"
-                        onClick={onToggleVisible}
-                        aria-pressed={visible}
-                    >
-                        {visible ? "隐藏" : "显示"}
-                    </button>
-                </div>
-
-                {errorMessage === null ? undefined : (
-                    <p className="login__error" role="alert">
-                        {errorMessage}
-                    </p>
-                )}
-
-                <button
-                    type="submit"
-                    className="button button--primary login__submit"
-                    disabled={submitting || token.trim() === ""}
-                >
-                    {submitting ? "验证中…" : "登录"}
-                </button>
-            </form>
-
-            <p className="login__hint">
-                第一个登录的用户会自动成为 super user。Token 泄露或丢失时，在
-                QQ 私聊发送 <code>/token new</code> 重签。
-            </p>
         </section>
     );
 }
 
-// oxlint-disable-next-line max-statements -- 登录页的表单状态与提交逻辑集中在一个组件，拆分只会增加跨文件传参
+type LoginFormProps = {
+    readonly token: string;
+    readonly visible: boolean;
+    readonly errorMessage: string | null;
+    readonly submitting: boolean;
+    readonly healthState: HealthState;
+    readonly onTokenChange: (event: ChangeEvent<HTMLInputElement>) => void;
+    readonly onToggleVisible: () => void;
+    readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+};
+
+function LoginForm({
+    token,
+    visible,
+    errorMessage,
+    submitting,
+    healthState,
+    onTokenChange,
+    onToggleVisible,
+    onSubmit,
+}: LoginFormProps) {
+    return (
+        <section className="login__form-side" aria-labelledby="login-title">
+            <div className="login__form-wrap">
+                <div className="login__form-top">
+                    <ThemeSwitch />
+                </div>
+
+                <div className="login__card">
+                    <div className="login__card-head">
+                        <h2 id="login-title">登录控制台</h2>
+                        <span className={healthPillClass(healthState.status)}>
+                            <span
+                                className={healthDotClass(healthState.status)}
+                                aria-hidden="true"
+                            />
+                            {healthLabel(healthState.status)}
+                        </span>
+                    </div>
+
+                    <p className="login__lede">
+                        在 QQ 私聊 Bot，发送 <code>/token</code> 获取 API
+                        Token。Token 只显示一次。
+                    </p>
+
+                    <form className="form" onSubmit={onSubmit}>
+                        <label className="form__label" htmlFor="token-input">
+                            API Token
+                        </label>
+                        <div className="input-row">
+                            <input
+                                id="token-input"
+                                className="input"
+                                type={visible ? "text" : "password"}
+                                value={token}
+                                onChange={onTokenChange}
+                                placeholder="nkb_..."
+                                autoComplete="off"
+                                autoCapitalize="off"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                disabled={submitting}
+                            />
+                            <button
+                                className="btn btn--secondary"
+                                type="button"
+                                aria-pressed={visible}
+                                aria-label={
+                                    visible ? "隐藏 Token" : "显示 Token"
+                                }
+                                onClick={onToggleVisible}
+                            >
+                                {visible ? (
+                                    <EyeOff size={15} strokeWidth={1.8} />
+                                ) : (
+                                    <Eye size={15} strokeWidth={1.8} />
+                                )}
+                                {visible ? "隐藏" : "显示"}
+                            </button>
+                        </div>
+
+                        {errorMessage === null ? undefined : (
+                            <p className="form__error" role="alert">
+                                {errorMessage}
+                            </p>
+                        )}
+
+                        <p className="form__hint">
+                            第一个登录的用户会自动成为超级用户。
+                        </p>
+
+                        <button
+                            className="btn btn--primary form__submit"
+                            type="submit"
+                            disabled={submitting || token.trim() === ""}
+                        >
+                            {submitting ? "验证中…" : "登录控制台"}
+                            <ArrowRight size={15} strokeWidth={1.8} />
+                        </button>
+                    </form>
+
+                    <div className="login__secure">
+                        <ShieldCheck size={13} strokeWidth={1.8} />
+                        Token 仅保存在本机 localStorage
+                    </div>
+
+                    <p className="login__note">
+                        Token 泄露或丢失时，在 QQ 私聊发送
+                        <code>/token new</code> 重签。控制台不会把 Token
+                        上传到第三方。
+                    </p>
+                </div>
+            </div>
+        </section>
+    );
+}
+
+// oxlint-disable-next-line max-statements -- 登录页集中管理表单、健康状态与跳转，拆分会增加跨组件传参
 export function LoginPage() {
     const { status, login } = useAuth();
+    const { state: healthState } = useHealth();
     const location = useLocation();
     const navigate = useNavigate();
     const redirectTo = useMemo(
@@ -174,27 +272,21 @@ export function LoginPage() {
     }
 
     if (status === "loading") {
-        return (
-            <output className="auth-loading">
-                <span
-                    className="status-dot status-dot--loading"
-                    aria-hidden="true"
-                />
-                正在恢复会话…
-            </output>
-        );
+        return <AuthLoading />;
     }
 
     return (
         <main className="login">
-            <LoginPanel
+            <LoginBrand />
+            <LoginForm
                 token={token}
                 visible={visible}
                 errorMessage={errorMessage}
                 submitting={submitting}
-                onSubmit={handleSubmit}
+                healthState={healthState}
                 onTokenChange={handleTokenChange}
                 onToggleVisible={handleToggleVisible}
+                onSubmit={handleSubmit}
             />
         </main>
     );
