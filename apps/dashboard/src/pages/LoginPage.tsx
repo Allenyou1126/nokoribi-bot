@@ -111,8 +111,8 @@ function LoginPanel({
             </form>
 
             <p className="login__hint">
-                第一个登录的用户会自动成为 Admin。Token 泄露或丢失时，在 QQ
-                私聊发送 <code>/token new</code> 重签。
+                第一个登录的用户会自动成为 super user。Token 泄露或丢失时，在
+                QQ 私聊发送 <code>/token new</code> 重签。
             </p>
         </section>
     );
