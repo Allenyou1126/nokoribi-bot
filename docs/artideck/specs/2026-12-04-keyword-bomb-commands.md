@@ -151,3 +151,10 @@
 - 不改 Dashboard 关闭时删除配置的语义。
 - 不实现多轮历史、排行榜、提示词、难度选择、申诉或撤回。
 - 不实现真实 QQ 端到端自动化。
+
+## 10. 实现结论
+
+- 实现提交：`ef83ddf`、`1181586`、`6ed013a`、`f1dda78`、`8663ef2`；审查修复 `a9feea7`；Nix 依赖哈希 `c2ecace`。
+- 验证通过：`test:keyword-bomb-game`、`test:keyword-bomb`、`test:auth`、功能文件 lint、server typecheck、server build；干净 worktree 中的 `nix build --no-link .#nokoribi-bot` 通过。
+- 审查后补充：答对 Markdown 发送失败时降级纯文本；start 两层兜底/重试、缺 member openid、禁言失败、API 公告重置均新增测试。
+- 未验证：真实 QQ 群的 Markdown 渲染、按钮自动填充与禁言权限，需要人工在测试群确认。
