@@ -266,6 +266,7 @@
     <li>页面内容最大 1180px；概览为“服务脉冲 + 系统信息”两列，下面接当前会话；窄屏全部堆叠。</li>
   </ul>
   <p id="SzJyM_p0"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="screens">登录、用户与角色</ref> · <ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="responsive">平板抽屉</ref></p>
+  <p id="ref-responsive"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-responsive">实现验证 · 窄屏布局</ref></p>
   <h2 id="BDKA_NN7">主题实现</h2>
   <p id="ghDy3kTv">三层：系统偏好 / 本地存储决定模式，模式计算出 <code>light | dark</code>，再由语义 CSS 变量驱动侧栏、工作区与 Mantine 组件。</p>
   <mermaid id="Yn953G2q">flowchart LR
@@ -298,12 +299,15 @@ const manager = localStorageColorSchemeManager({
   <h2 id="eUViNQ30">页面</h2>
   <h3 id="Cox-iABk">概览</h3>
   <p id="DK9nlCai">使用现有 <code>/api/health</code> 与会话数据：状态、版本、运行时长、SQLite 延迟、检查时间、Token hint。Token 的吊销入口在侧栏账户菜单，不在概览正文。服务脉冲卡是唯一的“发光”区域；下面显示当前会话（用户、Token、过期），不展示内部角色名，也不列规划中的模块。加载中显示骨架/脉冲，离线显示红色状态胶囊与重试，不伪造数据。</p>
+  <p id="ref-overview"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-overview">实现验证 · 概览</ref></p>
   <h3 id="oE2OuxYM">登录</h3>
   <p id="hKDHTgp2">保留现有 Token 登录流程：私聊 <code>/token</code> 获取、显示/隐藏、错误提示、redirect、首个用户超级用户。左侧用狐狸徽标（<code>fox-mark.svg</code>）做大幅水印的暗色品牌面，右侧圆角表单卡，登录前也能切换主题。页面只保留 API 在线、Token 安全提示等真实信息，删除编号、英文 kicker 与版本文案。你提供的人设图只作为配色/角色参考，不直接作为页面素材；实现时把徽标复制到 <code>apps/dashboard/public/fox-mark.svg</code>，不依赖 Artideck 目录。</p>
+  <p id="ref-login"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-login">实现验证 · 登录</ref></p>
   <h3 id="2X5C-rU2">用户与角色</h3>
   <p id="CNpAQyyX">统计卡、搜索/筛选、用户表、角色胶囊与行操作。角色名从 <code>/api/auth/roles</code> 读取，不在前端硬编码角色词典或静态权限说明；导航不展示插件与配置；表格里的角色列只对该管理页有权限的用户可见。用户数、角色数以接口返回为准。</p>
   <h3 id="BNgyeYtB">404、403 与恢复会话</h3>
   <p id="ekzqrjhZ">404 在 AppLayout 内，用 page header + panel：标题“页面不存在”，一个主按钮回到概览。403 用同一模板：标题“权限不足”，说明后返回概览。恢复会话与登录加载态是全屏冰蓝/深藏青背景 + 狐狸徽标 + 状态点 + “正在恢复会话…”，不允许无样式白屏。三者都迁移到新 token。</p>
+  <p id="ref-states"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-states">实现验证 · 安全与异常状态</ref></p>
   <h2 id="CmQmCK8-">实施计划</h2>
   <steps id="O9GBf6rb">
     <step id="s_heciagxu" title="依赖与主题">
@@ -389,5 +393,21 @@ const manager = localStorageColorSchemeManager({
     <li><b>范围：</b>本轮做导航壳 + 主题 + 概览 + 登录 + 响应式 + 404/403/恢复态；用户与角色等模块只出设计，下一批实现。</li>
   </ol>
   <p id="RKHfCkee">确认后我从 <code>apps/dashboard</code> 开始实现；未确认前不写产品代码。</p>
+  <h2 id="impl-notes">实现结论</h2>
+  <p id="impl-refs"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-login">登录</ref> · <ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-overview">概览</ref> · <ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-responsive">窄屏</ref> · <ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="verify-states">状态页</ref></p>
+  <p id="impl-summary">本轮已在 <code>apps/dashboard</code> 落地导航壳、三态主题、概览、登录、响应式抽屉、404/403 与恢复会话加载态；实现由三个代码提交组成：<code>235cbc6</code>（外壳）、<code>b489180</code>（概览）、<code>bdcf4d3</code>（登录/状态与收尾）。验证页有 4 组待确认。用户与角色页保持只交付设计，不注册路由；插件、配置与日志不出现在导航。</p>
+  <h3 id="impl-diffs">与设计的差异</h3>
+  <ul id="impl-diff-list">
+    <li>侧栏关闭时同时设置 <code>inert</code> 与 <code>aria-hidden</code>，避免 980px 以下关闭的抽屉仍进入键盘与读屏顺序。</li>
+    <li><code>ThemeColorSync</code> 除更新 <code>meta[name=theme-color]</code> 外，还同步写 <code>documentElement.style.colorScheme</code>；启动脚本负责首屏，运行时由这里接管，避免手动切浅色后原生控件仍按深色渲染。</li>
+    <li>导航只渲染“概览”；用户与角色页按要求只保留设计，不注册路由。插件、配置与日志不出现。</li>
+    <li>健康检查失败统一显示“无法连接到 API”，HTTP 状态类错误保留具体 <code>API 返回 HTTP …</code> 文本，不把浏览器原文 <code>Failed to fetch</code> 直接展示给用户。</li>
+  </ul>
+  <h3 id="impl-pitfalls">过程中的坑</h3>
+  <ul id="impl-pitfall-list">
+    <li><code>pnpm format</code> 会格式化全仓库，产生与本轮无关的服务端与 README 改动；本轮只提交 dashboard、spec 与本设计文档路径，其余格式化改动留在工作区未提交。</li>
+    <li>概览、吊销与离线截图使用本地 API 拦截的固定响应完成视觉与流程验证；登录页与无效 Token 使用真实 API。没有可用真实 Token，因此未在真实账号上执行吊销。</li>
+    <li>Dashboard 构建产物约 559 KB（gzip 约 175 KB），超过 Vite 500 KB 提示阈值；本轮未做拆包。</li>
+  </ul>
 </doc>
 
