@@ -20,6 +20,7 @@
 - [qq-official-bot](https://github.com/zhinjs/qq-official-bot)：QQ 官方 Bot SDK
 - [log4js](https://log4js-node.github.io/log4js-node/)：日志
 - [zod](https://zod.dev/)：配置校验
+- [Kysely](https://kysely.dev/) + [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)：类型安全的 SQLite 查询与迁移
 
 **Dashboard**
 
@@ -37,7 +38,7 @@
 │   │   ├── src/
 │   │   │   ├── app.ts          # Hono 应用组装
 │   │   │   ├── main.ts         # 进程入口
-│   │   │   ├── libs/           # 配置、日志、插件契约与加载器
+│   │   │   ├── libs/           # 配置、日志、插件契约、加载器与数据库
 │   │   │   ├── middlewares/    # 请求日志、Dashboard 静态资源
 │   │   │   ├── plugins/        # 插件（<id>/index.ts）
 │   │   │   └── routes/         # API 路由
@@ -121,6 +122,9 @@ cp nokoribi.config.json.example nokoribi.config.json
     "server": {
         "listen": "${NOKORIBI_LISTEN:-0.0.0.0}",
         "port": "${NOKORIBI_PORT:-15156}"
+    },
+    "database": {
+        "file": "${NOKORIBI_DB_FILE:-./data/nokoribi.db}"
     }
 }
 ```
@@ -130,12 +134,83 @@ cp nokoribi.config.json.example nokoribi.config.json
 - `logLevel`：控制台最低日志级别，可选 `error` / `warn` / `info` / `debug`
 - `server.listen`：监听地址，默认 `0.0.0.0`
 - `server.port`：监听端口，默认 `15156`
+- `database.file`：SQLite 文件路径，默认 `./data/nokoribi.db`；相对路径相对配置文件目录解析，`:memory:` 表示内存数据库
 - `plugins`：按插件 id 保存的配置对象，默认 `{}`，预留给后续插件配置
 
 字符串值支持环境变量模板，展开后由 zod 校验：
 
 - `${VAR}`：变量缺失时报错
 - `${VAR:-default}`：变量缺失或为空时使用默认值
+
+## 数据库
+
+服务端当前只支持 SQLite，使用 [Kysely](https://kysely.dev/) 查询构建器与
+[better-sqlite3](https://github.com/WiseLibs/better-sqlite3) 驱动。数据库文件
+默认位于配置文件目录下的 `./data/nokoribi.db`，启动时自动创建目录，并启用
+WAL、`synchronous = NORMAL`、外键约束与 5 秒 busy timeout。
+
+### 模块化 Schema 与迁移
+
+参考 Fraq.js 的设计，每个模块负责注册自己的 schema 与迁移；等所有插件的
+`setup` 完成后，框架再统一执行迁移：
+
+```ts
+// src/plugins/vv-pic/index.ts
+import type { DatabaseSchema } from "@/libs/database";
+import { definePlugin } from "@/libs/plugin";
+
+declare module "@/libs/database" {
+    // oxlint-disable-next-line typescript/consistent-type-definitions -- 声明合并需要 interface
+    interface DatabaseSchema {
+        vv_pic_items: {
+            id: number;
+            url: string;
+            created_at: number;
+        };
+    }
+}
+
+export default definePlugin({
+    id: "vv-pic",
+    setup({ database }) {
+        database.schemas.register({
+            name: "vv-pic",
+            migrations: {
+                "001_create_vv_pic_items": {
+                    async up(db) {
+                        await db.schema
+                            .createTable("vv_pic_items")
+                            .addColumn("id", "integer", (column) =>
+                                column.primaryKey().autoIncrement()
+                            )
+                            .addColumn("url", "text", (column) =>
+                                column.notNull()
+                            )
+                            .addColumn("created_at", "integer", (column) =>
+                                column.notNull()
+                            )
+                            .execute();
+                    },
+                },
+            },
+        });
+    },
+});
+```
+
+要点：
+
+- `setup` 只负责注册 schema、命令、路由等；迁移完成前不要查询数据表。
+- 迁移名按对象书写顺序执行，建议使用 `001_`、`002_` 前缀；迁移记录写入
+  `nokoribi_schema_migrations`，以 `schema_name + migration_name` 为主键，
+  因此不同模块可以使用同名迁移。
+- 表名建议加上模块前缀（如 `vv_pic_items`），避免不同模块声明同名表。
+- 每条迁移在独立事务中执行，失败会回滚该条迁移并终止启动。
+- 已发布的迁移不可修改或删除，只能追加新迁移。
+- 表结构与查询统一使用 Kysely 的 schema builder / query builder，不要手写 SQL。
+- 通过 `database.schemas.getStatus()` 可以查看各模块的已应用与待应用迁移。
+- 模块通过 `declare module "@/libs/database"` 声明合并表结构，查询时直接使用
+  `database.db`，无需类型断言。
 
 ## API
 
@@ -149,9 +224,17 @@ GET /api/health
     "service": "nokoribi-bot",
     "version": "0.2.0",
     "uptime": 42,
-    "timestamp": "2026-12-02T14:00:00.000Z"
+    "timestamp": "2026-12-02T14:00:00.000Z",
+    "database": {
+        "driver": "sqlite",
+        "status": "ok",
+        "latencyMs": 0.02
+    }
 }
 ```
+
+数据库 ping 失败时返回 HTTP 503，响应中的 `status` 与 `database.status` 均为
+`error`。
 
 ## 插件
 
@@ -173,7 +256,8 @@ export default definePlugin({
 - 入口按 `index.ts` → `index.mjs` → `index.js` 查找，其他文件属于该插件的
   私有模块；入口必须默认导出 `definePlugin()` 的返回值。
 - `setup` 会在 `createApp()` 之前执行，`api` 是挂载在 `/api` 下的 Hono
-  实例，因此在 `setup` 中注册的路由可以正常生效。
+  实例，因此在 `setup` 中注册的路由可以正常生效。数据库迁移在全部插件的
+  `setup` 完成后、`createApp()` 之前执行，模块 schema 的注册方式见「数据库」。
 - 插件 id 必须非空且唯一；模块导入、结构校验或 `setup` 抛错都会终止启动。
 - 新增插件目录或修改入口后需要重启 `pnpm dev`。
 - 构建使用 tsdown 的 `unbundle` 模式，插件输出为

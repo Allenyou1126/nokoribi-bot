@@ -1,4 +1,5 @@
 import { useHealth } from "@/hooks/useHealth";
+import type { HealthResponse } from "@/lib/api";
 import { formatTime, formatUptime } from "@/lib/format";
 
 const plannedModules = [
@@ -18,6 +19,12 @@ const plannedModules = [
         description: "在线编辑配置、检索运行日志，了解机器人的实时状态。",
     },
 ] as const;
+
+function formatDatabase(health: HealthResponse | undefined): string {
+    return health === undefined
+        ? "—"
+        : `SQLite · ${health.database.latencyMs} ms`;
+}
 
 export function DashboardPage() {
     const { state, refresh } = useHealth();
@@ -95,6 +102,10 @@ export function DashboardPage() {
                                         ? "—"
                                         : formatTime(health.timestamp)}
                                 </dd>
+                            </div>
+                            <div>
+                                <dt>数据库</dt>
+                                <dd>{formatDatabase(health)}</dd>
                             </div>
                         </dl>
                         <button

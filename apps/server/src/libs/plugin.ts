@@ -3,12 +3,15 @@ import type { Logger } from "log4js";
 import type { Bot } from "qq-official-bot";
 
 import type { CommandRegistry } from "./command";
+import type { Database } from "./database";
 
 /** 插件初始化时可以使用的运行时上下文。 */
 export type PluginContext = {
     api: Hono;
     bot: Bot;
     cmd: CommandRegistry;
+    /** SQLite 服务；在 setup 中注册 schema，查询使用 `database.db`。 */
+    db: Database;
     logger: Logger;
 };
 
@@ -16,6 +19,7 @@ export type PluginContext = {
 export type PluginDependencies = {
     bot: Bot;
     cmd: CommandRegistry;
+    db: Database;
 };
 
 /**

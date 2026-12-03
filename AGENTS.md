@@ -8,6 +8,8 @@
 - [log4js](https://log4js-node.github.io/log4js-node/) — 本项目日志库
 - [zod](https://zod.dev/) — 配置 schema 与校验
 - [Hono](https://hono.dev/docs/) — HTTP 服务
+- [Kysely](https://kysely.dev/) — SQLite 查询构建与迁移
+- [better-sqlite3](https://github.com/WiseLibs/better-sqlite3/blob/master/docs/api.md) — SQLite 驱动
 - [Vite](https://vite.dev/guide/) — Dashboard 构建与开发服务器
 - [React Router](https://reactrouter.com/) — Dashboard 路由
 
@@ -38,6 +40,8 @@
 - `apps/server/src/libs/logger.ts`：配置 log4js 控制台日志并按 `logLevel` 过滤；需在创建 Bot 前调用，SDK 内部日志会复用同一份配置
 - `apps/server/src/libs/plugin.ts`：插件契约（`PluginContext` / `PluginDefinition` / `definePlugin`）
 - `apps/server/src/libs/plugin-loader.ts`：启动时扫描 `src/plugins`（构建后为 `dist/plugins`），动态导入、校验并串行初始化插件
+- `apps/server/src/libs/database/index.ts`：打开 SQLite 连接（better-sqlite3 + Kysely），配置 WAL/外键/忙等待，导出 `initDatabase()` / `getDatabase()` / `closeDatabase()`
+- `apps/server/src/libs/database/schema.ts`：`DatabaseSchema` 声明合并入口与 `SchemaRegistry`；各模块注册自己的 schema 和迁移
 - `apps/server/src/middlewares/logger.ts`：Hono 请求日志中间件，按 `-->` / `<--` / `xxx` 记录请求、响应与异常请求（分类 `http`，4xx 记 warn、5xx 记 error）
 - `apps/server/src/middlewares/dashboard.ts`：托管 Dashboard 构建产物，接受 `text/html` 的非 `/api` GET 请求回退到 `index.html`
 - `apps/server/src/plugins/`：插件目录，每个插件为 `<id>/index.ts` 并默认导出 `definePlugin()`；启动时自动发现，新增插件后需重启 dev 进程
@@ -49,10 +53,13 @@
 
 ## 配置
 
-默认读取 `nokoribi.config.json`，从启动目录向上查找（仓库根目录或应用目录均可）；已被 gitignore，可参考根目录 `nokoribi.config.json.example`，文件不存在时使用 schema 默认值。字符串值支持 `${VAR}` 与 `${VAR:-default}` 模板，展开后由 zod schema 校验。`server.port` 使用 `z.coerce.number()`，因此可以写成环境变量模板。
+默认读取 `nokoribi.config.json`，从启动目录向上查找（仓库根目录或应用目录均可）；已被 gitignore，可参考根目录 `nokoribi.config.json.example`，文件不存在时使用 schema 默认值。字符串值支持 `${VAR}` 与 `${VAR:-default}` 模板，展开后由 zod schema 校验。`server.port` 使用 `z.coerce.number()`，因此可以写成环境变量模板。`database.file` 默认 `./data/nokoribi.db`，相对路径相对配置文件目录解析。
 
 ## 约定
 
 - tsconfig 开启 `verbatimModuleSyntax` + `isolatedModules`：类型导入必须使用 `import type`
 - 构建必须保留 tsdown 的 `unbundle: true` 与 `root: "src"`，否则 `dist` 中不会保留插件文件，运行时无法发现插件
+- 数据库访问统一通过 Kysely，禁止手写 SQL；表结构只能通过模块注册的迁移修改
+- 每个模块在 `setup` 中调用 `database.schemas.register({ name, migrations })` 注册自己的 schema；全部插件加载完成后由 `database.migrate()` 执行迁移
+- 模块用 `declare module "@/libs/database"` 扩充 `DatabaseSchema`；声明合并必须使用 `interface`，需在对应行加带理由的 `oxlint-disable-next-line typescript/consistent-type-definitions`
 - 每次完成一次完整修改后提交到 Git，使用语义化提交（conventional commits），Commit Message 末尾以 `Assisted-By: [Agent Name]:[Model Name]` 注明所用 Agent

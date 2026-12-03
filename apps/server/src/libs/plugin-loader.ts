@@ -156,6 +156,7 @@ function createPluginContext(
         api,
         bot: deps.bot,
         cmd: deps.cmd,
+        db: deps.db,
         logger: getLogger(`plugin:${definition.id}`),
     };
 }

@@ -27,6 +27,17 @@ const ConfigSchema = z.object({
                 .default(15156),
         })
         .prefault({}),
+    database: z
+        .object({
+            file: z
+                .string()
+                .min(1)
+                .describe(
+                    "SQLite database file. Relative paths resolve against the config file directory"
+                )
+                .default("./data/nokoribi.db"),
+        })
+        .prefault({}),
     qq: z.object({
         appId: z.string().describe("QQ Bot App ID"),
         appSecret: z.string().describe("QQ Bot App Secret"),
@@ -187,6 +198,11 @@ export function getConfig(): AppConfig {
 /** 实际读取到的配置文件路径；使用默认值时返回 undefined。 */
 export function getConfigFile(): string | undefined {
     return configFile;
+}
+
+/** 配置文件所在目录；没有配置文件时退回当前工作目录。 */
+export function getConfigDir(): string {
+    return configFile === undefined ? process.cwd() : path.dirname(configFile);
 }
 
 /** 获取进程内缓存的配置；加载失败时打印错误并退出。 */

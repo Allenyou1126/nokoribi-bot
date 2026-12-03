@@ -1,9 +1,16 @@
+export type DatabaseHealth = {
+    driver: "sqlite";
+    status: "ok";
+    latencyMs: number;
+};
+
 export type HealthResponse = {
     status: "ok";
     service: string;
     version: string;
     uptime: number;
     timestamp: string;
+    database: DatabaseHealth;
 };
 
 export async function fetchHealth(

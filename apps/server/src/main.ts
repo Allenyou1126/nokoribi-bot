@@ -4,6 +4,8 @@ import type { Intent } from "qq-official-bot";
 
 import { createApp } from "@/app";
 import { getConfig, getConfigFile, initConfig } from "@/libs/config";
+import { closeDatabase, initDatabase } from "@/libs/database";
+import type { Database } from "@/libs/database";
 import { getLogger, setupLogger } from "@/libs/logger";
 import { loadPlugins } from "@/libs/plugin-loader";
 import type { LoadedPlugin } from "@/libs/plugin-loader";
@@ -25,6 +27,23 @@ logger.info(
         : `Loaded config from ${configFile}`
 );
 
+// Setup database
+let database: Database;
+try {
+    database = await initDatabase();
+} catch (error) {
+    if (error instanceof Error) {
+        if (error.cause === undefined) {
+            logger.fatal(error.message);
+        } else {
+            logger.fatal(error.message, error.cause);
+        }
+    } else {
+        logger.fatal("Failed to initialize database.", error);
+    }
+    process.exit(1);
+}
+
 // Setup QQBot
 const bot = new Bot({
     appid: config.qq.appId,
@@ -44,7 +63,7 @@ const commandRegistry = createCommandRegistry({ caseSensitive: false });
 // Discover and initialize plugins.
 let plugins: readonly LoadedPlugin[];
 try {
-    plugins = await loadPlugins({ bot, cmd: commandRegistry });
+    plugins = await loadPlugins({ bot, cmd: commandRegistry, db: database });
 } catch (error) {
     if (error instanceof Error) {
         if (error.cause === undefined) {
@@ -63,8 +82,24 @@ logger.info(
         : `Loaded plugins: ${plugins.map((plugin) => plugin.id).join(", ")}`
 );
 
+// Apply module schemas after every plugin has registered its migrations.
+try {
+    await database.migrate();
+} catch (error) {
+    if (error instanceof Error) {
+        if (error.cause === undefined) {
+            logger.fatal(error.message);
+        } else {
+            logger.fatal(error.message, error.cause);
+        }
+    } else {
+        logger.fatal("Failed to migrate database.", error);
+    }
+    process.exit(1);
+}
+
 // Setup Hono after plugins so plugin-provided API routes are mounted.
-const app = createApp();
+const app = createApp(bot);
 
 // Start up
 const server = serve(
@@ -101,18 +136,18 @@ function terminateApp(reason?: string) {
         if (reason !== undefined) {
             logger.info(reason);
         }
-        await Promise.all([stopHono(), bot.stop()])
-            .catch((error) => {
-                if (error instanceof Error) {
-                    logger.fatal("Failed to terminate APP.", error.message);
-                } else {
-                    logger.fatal("Unknown error occured during terminating.");
-                }
-                process.exit(1);
-            })
-            .then(() => {
-                process.exit(0);
-            });
+        try {
+            await Promise.all([stopHono(), bot.stop()]);
+            await closeDatabase();
+        } catch (error) {
+            if (error instanceof Error) {
+                logger.fatal("Failed to terminate APP.", error.message);
+            } else {
+                logger.fatal("Unknown error occured during terminating.");
+            }
+            process.exit(1);
+        }
+        process.exit(0);
     };
 }
 process.on("SIGINT", terminateApp("Received SIGINT, shutting down"));
