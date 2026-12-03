@@ -65,7 +65,7 @@ export class KeywordBombDirectory {
         await this.#refreshName(groupId, now);
     }
 
-    async list(): Promise<KeywordBombKnownGroupRow[]> {
+    list(): Promise<KeywordBombKnownGroupRow[]> {
         return this.#db
             .selectFrom(TABLE_NAME)
             .selectAll()

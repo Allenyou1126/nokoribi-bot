@@ -10,12 +10,17 @@ import {
     tokenAuth,
 } from "@/libs/auth";
 import { badRequest, forbidden, notFound, unauthorized } from "@/libs/auth/responses";
-import { maskOpenId } from "@/libs/auth/tokens";
 
 import type { KeywordBombDirectory } from "./directory";
 import { KeywordBombConfigError } from "./errors";
 import type { KeywordBombStore } from "./store";
 import { KEYWORD_BOMB_LIMITS } from "./types";
+
+function maskGroupId(value: string): string {
+    return value.length <= 12
+        ? value
+        : `${value.slice(0, 6)}…${value.slice(-4)}`;
+}
 
 const BASE_PATH = "/keyword-bomb/:groupId";
 
@@ -70,31 +75,35 @@ export function registerKeywordBombRoutes(
         }
 
         const known = await dependencies.directory.list();
-        const groups = [];
-        for (const group of known) {
-            if (!auth.user.superUser) {
-                const permission = await getGroupPermission(
-                    bot,
-                    group.group_id,
-                    auth.user.openid
-                );
-                if (
-                    permission !== GroupPermission.Admin &&
-                    permission !== GroupPermission.Owner
-                ) {
-                    continue;
-                }
-            }
-            const config = await dependencies.store.get(group.group_id);
-            groups.push({
-                groupId: group.group_id,
-                name:
-                    group.group_name?.trim() ||
-                    `群 ${maskOpenId(group.group_id)}`,
-                configured: config !== undefined,
-                updatedAt: group.last_seen_at,
-            });
-        }
+        const resolved = await Promise.all(
+            known.map(async (group) => {
+                    if (!auth.user.superUser) {
+                        const permission = await getGroupPermission(
+                            bot,
+                            group.group_id,
+                            auth.user.openid
+                        );
+                        if (
+                            permission !== GroupPermission.Admin &&
+                            permission !== GroupPermission.Owner
+                        ) {
+                            return null;
+                        }
+                    }
+                    const config = await dependencies.store.get(
+                        group.group_id
+                    );
+                    return {
+                        groupId: group.group_id,
+                        name:
+                            group.group_name?.trim() ||
+                            `群 ${maskGroupId(group.group_id)}`,
+                        configured: config !== undefined,
+                        updatedAt: group.last_seen_at,
+                    };
+                })
+        );
+        const groups = resolved.filter((group) => group !== null);
 
         return c.json({ groups });
     });
@@ -141,7 +150,7 @@ export function registerKeywordBombRoutes(
                 });
                 dependencies.cancelGroup(groupId);
                 dependencies.logger.info(
-                    `Updated keyword bomb config for group ${maskOpenId(groupId)} (${config.keywords.length} keywords).`
+                    `Updated keyword bomb config for group ${maskGroupId(groupId)} (${config.keywords.length} keywords).`
                 );
                 return c.json(config);
             } catch (error) {
@@ -159,7 +168,7 @@ export function registerKeywordBombRoutes(
         dependencies.cancelGroup(groupId);
         if (removed) {
             dependencies.logger.info(
-                `Removed keyword bomb config for group ${maskOpenId(groupId)}.`
+                `Removed keyword bomb config for group ${maskGroupId(groupId)}.`
             );
         }
         return c.body(null, 204);

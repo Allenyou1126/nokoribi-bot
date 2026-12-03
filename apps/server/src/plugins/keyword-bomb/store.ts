@@ -73,9 +73,8 @@ export function registerKeywordBombSchema(schemas: SchemaRegistry): void {
             },
             "002_create_keyword_bomb_known_groups": {
                 async up(db) {
-                    const tables = (await db.introspection.getTables()).map(
-                        (table) => table.name
-                    );
+                    const attachedTables = await db.introspection.getTables();
+                    const tables = attachedTables.map((table) => table.name);
                     if (tables.includes(KNOWN_GROUPS_TABLE)) {
                         return;
                     }
