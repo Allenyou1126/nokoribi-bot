@@ -175,3 +175,87 @@ export async function fetchHealth(
 
     return (await response.json()) as HealthResponse;
 }
+
+export type KeywordBombGroup = {
+    groupId: string;
+    name: string;
+    configured: boolean;
+    updatedAt: string;
+};
+
+export type KeywordBombGroupsResponse = {
+    groups: KeywordBombGroup[];
+};
+
+export type KeywordBombConfig = {
+    groupId: string;
+    keywords: string[];
+    delayMinSeconds: number;
+    delayMaxSeconds: number;
+    muteSeconds: number;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type KeywordBombConfigInput = {
+    keywords: string[];
+    delayMinSeconds: number;
+    delayMaxSeconds: number;
+    muteSeconds: number;
+};
+
+export async function fetchKeywordBombGroups(
+    signal?: AbortSignal
+): Promise<KeywordBombGroup[]> {
+    const response = await apiFetch("/api/keyword-bomb/groups", { signal });
+    if (!response.ok) {
+        throw new ApiError(response.status, errorMessage(response));
+    }
+    const data = (await response.json()) as KeywordBombGroupsResponse;
+    return data.groups;
+}
+
+export async function fetchKeywordBombConfig(
+    groupId: string,
+    signal?: AbortSignal
+): Promise<KeywordBombConfig | null> {
+    const response = await apiFetch(
+        `/api/keyword-bomb/${encodeURIComponent(groupId)}`,
+        { signal }
+    );
+    if (response.status === 404) {
+        return null;
+    }
+    if (!response.ok) {
+        throw new ApiError(response.status, errorMessage(response));
+    }
+    return (await response.json()) as KeywordBombConfig;
+}
+
+export async function saveKeywordBombConfig(
+    groupId: string,
+    input: KeywordBombConfigInput
+): Promise<KeywordBombConfig> {
+    const response = await apiFetch(
+        `/api/keyword-bomb/${encodeURIComponent(groupId)}`,
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+        }
+    );
+    if (!response.ok) {
+        throw new ApiError(response.status, errorMessage(response));
+    }
+    return (await response.json()) as KeywordBombConfig;
+}
+
+export async function deleteKeywordBombConfig(groupId: string): Promise<void> {
+    const response = await apiFetch(
+        `/api/keyword-bomb/${encodeURIComponent(groupId)}`,
+        { method: "DELETE" }
+    );
+    if (!response.ok && response.status !== 404) {
+        throw new ApiError(response.status, errorMessage(response));
+    }
+}
