@@ -14,7 +14,7 @@
 4. API 通过 `Authorization: Bearer` 认证。
 5. 用户可以被授予一个或多个 Role；API 可以要求用户具有指定 Role。
 6. API 也可以要求用户在指定群聊中具有指定群权限（Member / Admin / Owner）。
-7. 角色通过管理 API 授予；第一个登录的用户自动成为 Admin。
+7. 角色通过管理 API 授予；第一个登录的用户自动成为 super user。
 
 ## 2. 非目标
 
@@ -32,7 +32,7 @@
 | --- | --- |
 | User | 一个 QQ 用户，由 `(qq_app_id, openid, source)` 标识 |
 | Token | 私聊签发的 Bearer 凭据，与 User 1:1 |
-| Role | 授予 User 的字符串权限，如 `admin` |
+| Role | 授予 User 的字符串权限，如 `auth-role-manage` |
 | GroupPermission | 用户在群内的权限枚举：Member / Admin / Owner |
 | AuthContext | Token 认证后的 `{ user, roles, token }` |
 | group_openid | QQ 群 OpenID，群权限查询使用的群标识 |
@@ -78,12 +78,12 @@ QQ 用户 (app_id + openid)
 | --- | --- | --- |
 | `user_id` | `text` not null | FK `auth_users(id)` ON DELETE CASCADE |
 | `role` | `text` not null | 小写字符串 |
-| `granted_by` | `text` null | FK `auth_users(id)` ON DELETE SET NULL；NULL 表示首个 Admin 引导 |
+| `granted_by` | `text` null | FK `auth_users(id)` ON DELETE SET NULL；NULL 表示引导或迁移授予 |
 | `granted_at` | `text` not null | ISO 时间 |
 
 - 主键：`(user_id, role)`。
 - 一个用户可有多个角色；`requireRole` 默认 ANY 语义。
-- 角色格式：`^[a-z][a-z0-9_-]{0,63}$`；`admin` 保留给管理能力。
+- 角色格式：`^[a-z][a-z0-9_-]{0,63}$`；管理角色使用 `auth-*` 前缀。
 - 删除角色会丢失 `granted_by` 历史；需要完整审计时后续增加事件表。
 
 ### 5.3 auth_tokens
@@ -110,7 +110,7 @@ QQ 用户 (app_id + openid)
 | `value` | `text` not null | 状态值 |
 | `updated_at` | `text` not null | ISO 时间 |
 
-- 使用一行 `bootstrap_admin_user_id` 保证“首个登录用户成为 Admin”只发生一次。
+- 使用一行 `bootstrap_admin_user_id`（历史 key 名）保证“首个登录用户成为 super user”只发生一次。
 - marker 插入与角色授予必须在同一事务中完成。
 
 ### 5.5 不变量
@@ -118,7 +118,7 @@ QQ 用户 (app_id + openid)
 1. 一个 `(qq_app_id, openid, source)` 只有一个用户。
 2. 一个用户最多一个 Token。
 3. 一个用户可有多个 Role。
-4. 系统中至少保留一个 `admin`；管理 API 拒绝移除最后一个 admin。
+4. 系统中至少保留一个 `super_user = 1` 的用户；管理 API 拒绝取消最后一个 super user。
 5. 数据库只存 Token 哈希；日志不出现明文 Token。
 6. `super_user = 1` 只绕过授权检查，不绕过 `tokenAuth`；用户仍必须持有有效 Token。
 
@@ -168,17 +168,18 @@ QQ 用户 (app_id + openid)
 - 失败返回 401；成功设置 `c.var.auth`。
 - 不认 query、cookie；避免 Token 进入日志与 Referer。
 
-## 7. 首个 Admin 引导
+## 7. 首个 Super User 引导
 
 - Dashboard 登录调用 `POST /api/auth/login`，携带 Bearer Token。
-- Token 认证成功后执行 `ensureBootstrapAdmin(userId)`：
+- Token 认证成功后执行 `ensureBootstrapSuperUser(userId)`：
   1. 在事务中尝试插入 `auth_system_state('bootstrap_admin_user_id', userId)`，使用 `ON CONFLICT DO NOTHING RETURNING key`。
-  2. 只有插入成功的请求，才插入 `auth_user_roles(userId, 'admin', granted_by = NULL)`。
-  3. 两步在同一事务中完成，失败回滚 marker。
-- 并发时只有一个请求能插入 marker，另一个不会获得 admin。
-- 第一个登录的用户成为 Admin；之后登录的用户不会自动获得 admin。
-- 首个 Admin 不会自动成为 super user；Admin 可通过管理 API 授予。
-- 管理 API 拒绝移除最后一个 admin，避免锁死。
+  2. 只有插入成功的请求，才把对应用户的 `super_user` 设为 `1`。
+  3. 两步在同一事务中完成，失败回滚 marker 与标记。
+- 并发时只有一个请求能插入 marker，另一个不会获得 super user。
+- 第一个登录的用户成为 super user；之后登录的用户不会自动获得该标记。
+- 不存在单独的 `admin` role；管理权限由 `auth-user-read`、`auth-role-read`、`auth-role-manage`、`auth-superuser-manage` 等细粒度角色表达。
+- 管理 API 拒绝取消最后一个 super user，避免锁死。
+- 迁移 `003_align_superuser_and_roles` 会把历史首个 Admin/marker 用户升级为 super user，并把历史 `admin` role 拆成上述细粒度角色。
 - 运维注意：任何持有有效 Token 的 QQ 用户都可能成为“首个登录者”；部署后应由所有者先登录。需要更强引导时，后续可增加配置白名单。
 - `GET /api/auth/me` 只读，不触发引导；Dashboard 启动时也调用 `POST /api/auth/login`，幂等完成引导。
 
@@ -232,7 +233,7 @@ QQ 用户 (app_id + openid)
 - 默认不认证：没有调用 `tokenAuth()` 的 API 就是公开 API。
 - 需要认证的路由显式添加 `tokenAuth()`；需要角色/群权限的再追加 `requireRole()` / `requireGroupPermission()`。
 - 公开 API 不需要注册到另一个 router；私有 API 通过中间件声明。
-- 风险：忘记 `tokenAuth()` 会暴露 API。敏感路由建议收进子 router，并在子 router 上统一 `use("*", tokenAuth(), requireRole("admin"))`；同时用测试枚举敏感路径，确认无 Token 时 401。
+- 风险：忘记 `tokenAuth()` 会暴露 API。敏感路由建议收进子 router，并在子 router 上统一 `use("*", tokenAuth(), requireRole("auth-user-read"))`；同时用测试枚举敏感路径，确认无 Token 时 401。
 - 公开 API 仍需输入校验、限流、审计；不要返回敏感数据。
 
 示例：
@@ -240,7 +241,7 @@ QQ 用户 (app_id + openid)
 ```ts
 api.get("/health", handler); // public
 api.get("/auth/me", tokenAuth(), handler);
-api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
+api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 api.get("/groups/:groupOpenId/settings",
     tokenAuth(),
     requireGroupPermission({
@@ -266,18 +267,18 @@ api.get("/groups/:groupOpenId/settings",
 ### 9.3 requireRole
 
 ```ts
-requireRole("admin");
-requireRole("admin", "moderator"); // ANY
-requireAllRoles("admin", "auditor"); // 可选
+requireRole("auth-user-read");
+requireRole("auth-user-read", "auth-role-read"); // ANY
+requireAllRoles("auth-user-read", "auth-role-read"); // 可选
 ```
 
 - 必须放在 `tokenAuth()` 之后；读取 `c.var.auth.user.roles`；满足则 `next()`，否则 403。
 - `auth.user.superUser` 为 `true` 时直接 `next()`，不再检查角色。
 - 角色实时查库；授权/撤权在下一个请求生效。
-- 全局 `admin` 不自动绕过群权限；需要时组合：
+- 细粒度角色不自动绕过群权限；需要时组合：
 
 ```ts
-requireAny(requireRole("admin"), requireGroupPermission({ ... }));
+requireAny(requireRole("auth-user-read"), requireGroupPermission({ ... }));
 // 组合守卫同样要先加 tokenAuth()：
 // api.get("/...", tokenAuth(), requireAny(...), handler);
 ```
@@ -348,7 +349,7 @@ app.route("/api", api);
 // api 内部按路由声明认证：
 api.get("/health", handler); // public
 api.get("/auth/me", tokenAuth(), handler);
-api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
+api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 ```
 
 - 没有全局 `tokenAuth`；认证按路由显式声明。
@@ -360,20 +361,22 @@ api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | `GET` | `/api/health` | 公开 | 健康检查 |
-| `POST` | `/api/auth/login` | `tokenAuth` | 校验 Token；首个登录引导 Admin；返回 user/token |
+| `POST` | `/api/auth/login` | `tokenAuth` | 校验 Token；首个登录引导 super user；返回 user/token |
 | `GET` | `/api/auth/me` | `tokenAuth` | 当前用户、角色、Token 元信息 |
 | `DELETE` | `/api/auth/token` | `tokenAuth` | 吊销当前 Token |
-| `GET` | `/api/auth/users` | `tokenAuth` + `admin` | 用户列表（脱敏 openid、角色、Token hint） |
-| `PUT` | `/api/auth/users/:id/roles` | `tokenAuth` + `admin` | 替换用户角色数组 |
-| `PUT` | `/api/auth/users/:id/super-user` | `tokenAuth` + `admin` | 设置/取消 `superUser` |
-| `GET` | `/api/auth/roles` | `tokenAuth` + `admin` | 已有角色去重列表（可选） |
+| `GET` | `/api/auth/users` | `tokenAuth` + `auth-user-read` | 用户列表（脱敏 openid、角色、Token hint） |
+| `GET` | `/api/auth/users/:id` | `tokenAuth` + `auth-user-read` | 用户详情 |
+| `PUT` | `/api/auth/users/:id/roles` | `tokenAuth` + `auth-role-manage` | 替换用户角色数组 |
+| `PUT` | `/api/auth/users/:id/super-user` | `tokenAuth` + `auth-superuser-manage` | 设置/取消 `superUser` |
+| `GET` | `/api/auth/roles` | `tokenAuth` + `auth-role-read` / `auth-role-manage` | 已有角色去重列表（可选） |
 
-- 管理 API 用 `tokenAuth()` + `requireRole("admin")` 保护。
+- 管理 API 用 `tokenAuth()` + 对应细粒度角色保护；super user 直接绕过角色检查。
+- 细粒度角色：`auth-user-read`、`auth-role-read`、`auth-role-manage`、`auth-superuser-manage`。
 - `PUT` body：`{ roles: string[] }`；校验格式；替换差异；记录 `granted_by` / `granted_at`。
 - `PUT /super-user` body：`{ superUser: boolean }`；返回包含 `superUser` 的用户摘要。
-- 拒绝移除最后一个 admin：返回 409 `cannot_remove_last_admin`。
+- 拒绝取消最后一个 super user：返回 409 `cannot_remove_last_superuser`。
 - 返回脱敏 openid（`openidHint`），不返回 Token 或 hash。
-- 角色名允许任意小写字符串；`admin` 保留；前端可提示已有角色。
+- 角色名允许任意小写字符串；管理角色使用 `auth-*` 前缀；不存在单独的 `admin` role。
 - 首批只做管理 API；Dashboard 用户/角色管理页作为后续。
 
 ## 11. OIDC 清理
@@ -393,15 +396,15 @@ api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
 - Token 是 bearer 凭据：生产必须 HTTPS；不要发到群聊；提示用户删除消息；泄露后 `/token new` 或 `/token revoke`。
 - 256-bit 随机 + SHA-256 哈希；不存明文；日志不打印。
 - 签发/重签限流；登录接口不做角色绕过。
-- 首个 Admin 引导的并发由 marker 原子插入保证；运维上先由所有者登录。
-- 管理 API 防止最后一个 admin 被移除。
+- 首个 super user 引导的并发由 marker 原子插入保证；运维上先由所有者登录。
+- 管理 API 防止最后一个 super user 被取消。
 - `localStorage` 的 XSS 风险：CSP、无第三方脚本、无 `dangerouslySetInnerHTML`、Token 不进 URL/日志。
 - 群权限缓存最多 60 秒陈旧；失败 fail closed。
 - body 变体 clone 增加内存开销；大请求用 handler helper。
 - QQ 群成员 API 需要机器人在群，且可能有白名单/权限要求；不可用时 403。
 - CORS：Dashboard 同源；外部客户端用 Bearer 做服务端调用，不需要浏览器 CORS。未来跨域浏览器调用时单独加 CORS。
 - CSRF：不使用 cookie 认证，Bearer 不会被浏览器自动附带；风险低。
-- 默认不认证：没有 `tokenAuth()` 的 API 就是公开 API。敏感路由必须显式加 `tokenAuth()`；建议把管理路由收进子 router，并在子 router 上统一 `use("*", tokenAuth(), requireRole("admin"))`，同时用测试枚举敏感路径，确认无 Token 时 401。
+- 默认不认证：没有 `tokenAuth()` 的 API 就是公开 API。敏感路由必须显式加 `tokenAuth()`；建议把管理路由收进子 router，并在子 router 上统一 `use("*", tokenAuth(), requireRole("auth-role-manage"))`，同时用测试枚举敏感路径，确认无 Token 时 401。
 
 ## 13. 验证计划
 
@@ -416,14 +419,14 @@ api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
 | Dashboard 错误 Token | 提示无效；不写 localStorage |
 | Dashboard 正确 Token | 进入；刷新仍登录 |
 | 401 处理 | 清除 Token；跳转 `/login` |
-| 首个登录 | 自动 `admin`；第二个用户非 admin |
-| 管理 API 授权 | 非 admin 403；admin 可授予/撤销 |
-| 最后一个 admin | 拒绝移除 |
+| 首个登录 | 自动 super user；第二个用户非 super user |
+| 管理 API 授权 | 无对应细粒度角色 403；有角色可操作 |
+| 最后一个 super user | 拒绝取消 |
 | `requireRole` | 有角色通过；无角色 403 |
 | `superUser = true` 的 `requireRole` | 无角色也通过 |
 | `superUser = true` 的 `requireGroupPermission` | 不解析群 ID/不查群成员也通过 |
 | `superUser` 撤销后 | 恢复角色/群权限检查 |
-| `PUT /super-user` 非 admin | 403 |
+| `PUT /super-user` 无 `auth-superuser-manage` | 403 |
 | 群权限 path/query/body | 正确解析；缺失 400；不足 403 |
 | 群权限等级 | Member/Admin/Owner 按 min 判断 |
 | QQ API 失败 | 403 fail closed |
@@ -440,7 +443,7 @@ api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
 ## 14. 实施顺序
 
 1. **基础认证**：auth 表迁移、Token 服务与命令、路由级 `tokenAuth` 与 `openId` 上下文、移除 OIDC、修 `withBot` 顺序。
-2. **角色与登录**：首个 Admin 引导、角色管理 API、Dashboard `/login` 与 AuthContext。
+2. **角色与登录**：首个 super user 引导、角色管理 API、Dashboard `/login` 与 AuthContext。
 3. **群权限**：`GroupPermission` 枚举、`requireGroupPermission` 的 path/query/body 变体、缓存、fail closed。
 4. **Dashboard 角色感知**：按 roles 隐藏管理入口；用户/角色管理页（可选）。
 5. **收尾**：Nix/README、OIDC 清理清单、验证矩阵、提交。
@@ -449,7 +452,7 @@ api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
 
 - `user_openid` 与 `member_openid` 是否同值：按实测；不等则启用 `auth_group_members` 与 `/bindgroup`。
 - QQ 群成员信息 API 的权限/白名单：需实测；不可用则群权限守卫无法工作。
-- 角色名是否固定：当前按任意小写字符串，`admin` 保留。
+- 角色名是否固定：管理角色固定为 `auth-*`；其他角色允许任意小写字符串。
 - Dashboard 用户/角色管理页是否首批实现：当前只做管理 API。
 - Token TTL 与命令名：默认 90 天、`/token` 命令族；实现前可调整。
 - 多实例缓存与审计事件表：后续。

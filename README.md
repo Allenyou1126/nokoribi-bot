@@ -355,20 +355,30 @@ GET /api/health
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/auth/login` | 校验 Bearer Token；首个登录用户自动成为 Admin |
+| `POST` | `/api/auth/login` | 校验 Bearer Token；首个登录用户自动成为 super user |
 | `GET` | `/api/auth/me` | 当前用户、角色与 Token 元信息 |
 | `DELETE` | `/api/auth/token` | 吊销当前 Token |
-| `GET` | `/api/auth/users` | 列出用户与角色（需 `admin`） |
-| `GET` | `/api/auth/users/:id` | 用户详情（需 `admin`） |
-| `PUT` | `/api/auth/users/:id/roles` | 替换角色数组（需 `admin`） |
-| `PUT` | `/api/auth/users/:id/super-user` | 设置/取消 super user（需 `admin`） |
-| `GET` | `/api/auth/roles` | 已有角色去重列表（需 `admin`） |
+| `GET` | `/api/auth/users` | 列出用户与角色（需 `auth-user-read`） |
+| `GET` | `/api/auth/users/:id` | 用户详情（需 `auth-user-read`） |
+| `PUT` | `/api/auth/users/:id/roles` | 替换角色数组（需 `auth-role-manage`） |
+| `PUT` | `/api/auth/users/:id/super-user` | 设置/取消 super user（需 `auth-superuser-manage`） |
+| `GET` | `/api/auth/roles` | 已有角色去重列表（需 `auth-role-read` 或 `auth-role-manage`） |
 
 - 401 表示没有、无效或已过期的 Token；403 表示 Token 有效但角色/群权限不足。
-- 首个登录用户自动获得 `admin`；管理 API 拒绝移除最后一个 admin。
+- 首个登录用户自动成为 super user；系统至少保留一个 super user，管理 API
+  拒绝取消最后一个 super user。
 - 用户对象包含 `superUser` 字段；为 `true` 时跳过所有 Role 与群权限校验，但仍
-  必须持有有效 Token。首个 Admin 不会自动成为 super user，可通过
-  `PUT /api/auth/users/:id/super-user` 授予。
+  必须持有有效 Token。
+- 不存在单独的 `admin` role；管理权限由以下细粒度角色表达：
+
+| Role | 用途 |
+| --- | --- |
+| `auth-user-read` | 查看用户列表与详情 |
+| `auth-role-read` | 查看角色列表 |
+| `auth-role-manage` | 修改用户角色 |
+| `auth-superuser-manage` | 设置/取消 super user |
+
+
 - Dashboard 在 `/login` 输入 Token，校验成功后保存到 `localStorage`；收到 401
   会清除本地 Token 并回到登录页。
 
@@ -384,7 +394,7 @@ import {
     tokenAuth,
 } from "@/libs/auth";
 
-api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
+api.get("/users", tokenAuth(), requireRole("auth-user-read"), handler);
 api.get(
     "/groups/:groupOpenId/settings",
     tokenAuth(),
