@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -46,67 +45,18 @@ const ConfigSchema = z.object({
         .record(z.string(), z.unknown())
         .describe("Plugin config")
         .prefault({}),
-    oidc: z.object({
-        jwtSecret: z
-            .string()
-            .min(32)
-            .describe("The secret key used for signing the session JWT")
-            .default(() => randomBytes(32).toString()),
-        refreshInterval: z.coerce
-            .number()
-            .int()
-            .positive()
-            .describe(
-                "The interval (in seconds) at which the session should be implicitly refreshed"
-            )
-            .default(15 * 60),
-        expireInterval: z.coerce
-            .number()
-            .int()
-            .positive()
-            .describe(
-                "The interval (in seconds) after which the session should be considered expired"
-            )
-            .default(24 * 60 * 60),
-        issuer: z
-            .httpUrl({ normalize: true })
-            .describe("The issuer URL of the OIDC discovery"),
-        clientId: z
-            .string()
-            .describe("The OAuth 2.0 client ID assigned to your application"),
-        clientSecret: z
-            .string()
-            .describe(
-                "The OAuth 2.0 client secret assigned to your application"
-            ),
-        callbackUrl: z
-            .union([
-                z.string().min(1).startsWith("/"),
-                z.httpUrl({ normalize: true }),
-            ])
-            .describe(
-                "The URL to which the OIDC provider should redirect the user after authentication"
-            )
-            .default("/api/auth/callback"),
-        scopes: z
-            .array(z.string().min(1))
-            .describe(
-                "The scopes that should be used for the OIDC authentication"
-            )
-            .default([]),
-        roleClaim: z
-            .string()
-            .min(1)
-            .describe("The claim name in which present roles in flat array")
-            .default("roles"),
-        requiredRole: z
-            .string()
-            .min(1)
-            .describe(
-                "The role required for all auth-required api routes. Leave undefined to disable"
-            )
-            .optional(),
-    }),
+    auth: z
+        .object({
+            tokenTtlDays: z.coerce
+                .number()
+                .int()
+                .min(0)
+                .describe(
+                    "API token lifetime in days; 0 means the token never expires"
+                )
+                .default(90),
+        })
+        .prefault({}),
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;

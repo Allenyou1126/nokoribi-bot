@@ -3,6 +3,7 @@ import { Bot, ReceiverMode } from "qq-official-bot";
 import type { Intent } from "qq-official-bot";
 
 import { createApp } from "@/app";
+import { registerAuthCommands, registerAuthSchema } from "@/libs/auth";
 import { getConfig, getConfigFile, initConfig } from "@/libs/config";
 import { closeDatabase, initDatabase } from "@/libs/database";
 import type { Database } from "@/libs/database";
@@ -60,6 +61,10 @@ const bot = new Bot({
 
 // Setup command registry
 const commandRegistry = createCommandRegistry({ caseSensitive: false });
+
+// Register the core auth schema and commands before plugins.
+registerAuthSchema(database.schemas);
+registerAuthCommands(commandRegistry);
 
 // Discover and initialize plugins.
 let plugins: readonly LoadedPlugin[];
