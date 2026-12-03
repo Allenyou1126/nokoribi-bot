@@ -14,8 +14,10 @@ import {
     requireGroupPermission,
     tokenAuth,
 } from "../src/libs/auth";
+import { registerAuthCommands } from "../src/libs/auth/commands";
 import { registerAuthSchema } from "../src/libs/auth/schema";
 import { issueToken } from "../src/libs/auth/service";
+import { createCommandRegistry } from "../src/libs/command";
 import { initConfig } from "../src/libs/config";
 import { closeDatabase, initDatabase } from "../src/libs/database";
 import { setupLogger } from "../src/libs/logger";
@@ -160,6 +162,16 @@ async function main(): Promise<void> {
     const database = await initDatabase();
     registerAuthSchema(database.schemas);
     await database.migrate();
+
+    const commands = createCommandRegistry({ caseSensitive: false });
+    registerAuthCommands(commands);
+    assert.ok(commands.match("token") !== undefined);
+    assert.ok(commands.match("token new") !== undefined);
+    assert.ok(commands.match("token revoke") !== undefined);
+    assert.ok(commands.match("token status") !== undefined);
+    assert.ok(commands.match("令牌 new") !== undefined);
+    assert.ok(commands.match("whoami") !== undefined);
+    assert.equal(commands.match("token nope"), undefined);
 
     const app = createTestApp();
     const { db } = database;
