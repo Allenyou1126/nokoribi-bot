@@ -5,6 +5,7 @@ import { getLogger } from "@/libs/logger";
 
 import { forbidden, unauthorized } from "./responses";
 import { findAuthByToken } from "./service";
+import type { AuthContext } from "./types";
 
 const BEARER_PATTERN = /^Bearer\s+(\S+)$/iu;
 
@@ -61,6 +62,19 @@ export function requireAuthenticatedContext(
     return unauthorized(c);
 }
 
+/** 返回认证上下文；未认证或缺少 tokenAuth 时返回 401 响应。 */
+export function authenticateForGuard(
+    c: Context,
+    guard: string
+): AuthContext | Response {
+    const missing = requireAuthenticatedContext(c, guard);
+    if (missing !== undefined) {
+        return missing;
+    }
+    const auth = c.get("auth");
+    return auth === undefined ? unauthorized(c) : auth;
+}
+
 /** 要求用户拥有任意一个指定角色。 */
 export function requireRole(...roles: string[]): MiddlewareHandler {
     const required = normalizeRoles(roles);
@@ -69,13 +83,13 @@ export function requireRole(...roles: string[]): MiddlewareHandler {
     }
 
     return async function requireRoleMiddleware(c, next) {
-        const missing = requireAuthenticatedContext(c, "requireRole");
-        if (missing !== undefined) {
-            return missing;
+        const auth = authenticateForGuard(c, "requireRole");
+        if (auth instanceof Response) {
+            return auth;
         }
-        const auth = c.get("auth");
-        if (auth === undefined) {
-            return unauthorized(c);
+        if (auth.user.superUser) {
+            await next();
+            return;
         }
         if (!required.some((role) => auth.roles.includes(role))) {
             return forbidden(c);
@@ -92,13 +106,13 @@ export function requireAllRoles(...roles: string[]): MiddlewareHandler {
     }
 
     return async function requireAllRolesMiddleware(c, next) {
-        const missing = requireAuthenticatedContext(c, "requireAllRoles");
-        if (missing !== undefined) {
-            return missing;
+        const auth = authenticateForGuard(c, "requireAllRoles");
+        if (auth instanceof Response) {
+            return auth;
         }
-        const auth = c.get("auth");
-        if (auth === undefined) {
-            return unauthorized(c);
+        if (auth.user.superUser) {
+            await next();
+            return;
         }
         if (!required.every((role) => auth.roles.includes(role))) {
             return forbidden(c);

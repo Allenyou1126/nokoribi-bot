@@ -14,6 +14,7 @@ import {
     loadRoles,
     revokeToken,
     setUserRoles,
+    setUserSuperUser,
 } from "./service";
 import type { UserSummary } from "./service";
 import { maskOpenId } from "./tokens";
@@ -31,6 +32,7 @@ function serializeUser(
         appId: user.appId,
         openidHint: maskOpenId(user.openid),
         source: user.source,
+        superUser: user.superUser,
         roles,
     };
 }
@@ -93,6 +95,22 @@ async function readRolesBody(c: Context): Promise<string[] | undefined> {
     return parseRoles(body);
 }
 
+function parseSuperUser(body: unknown): boolean | undefined {
+    if (typeof body !== "object" || body === null) {
+        return undefined;
+    }
+    const value = (body as Record<string, unknown>).superUser;
+    return typeof value === "boolean" ? value : undefined;
+}
+
+async function readSuperUserBody(c: Context): Promise<boolean | undefined> {
+    try {
+        return parseSuperUser(await c.req.json());
+    } catch {
+        return undefined;
+    }
+}
+
 function authFromContext(c: Context): AuthContext | undefined {
     return c.get("auth");
 }
@@ -129,6 +147,27 @@ async function updateUserRoles(c: Context): Promise<Response> {
         }
         throw error;
     }
+}
+
+async function updateUserSuperUser(c: Context): Promise<Response> {
+    const userId = c.req.param("id");
+    if (userId === undefined || userId.trim() === "") {
+        return badRequest(c, "Missing user id.");
+    }
+
+    const superUser = await readSuperUserBody(c);
+    if (superUser === undefined) {
+        return badRequest(c, "Invalid superUser.");
+    }
+
+    const updated = await setUserSuperUser(getDatabase().db, {
+        userId,
+        superUser,
+    });
+    if (updated === undefined) {
+        return notFound(c, "User not found.");
+    }
+    return c.json(serializeSummary(updated));
 }
 
 /** 注册 `/api/auth/*` 路由。 */
@@ -182,6 +221,13 @@ export function registerAuthRoutes(api: Hono): void {
         tokenAuth(),
         requireRole("admin"),
         (c) => updateUserRoles(c)
+    );
+
+    api.put(
+        "/auth/users/:id/super-user",
+        tokenAuth(),
+        requireRole("admin"),
+        (c) => updateUserSuperUser(c)
     );
 
     api.get(

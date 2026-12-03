@@ -6,11 +6,7 @@ import type { Kysely } from "kysely";
 
 import type { DatabaseSchema } from "@/libs/database";
 
-import type {
-    AuthTokenRow,
-    AuthUserRoleRow,
-    AuthUserRow,
-} from "./schema";
+import type { AuthTokenRow, AuthUserRoleRow, AuthUserRow } from "./schema";
 import {
     addDaysIso,
     createTokenHint,
@@ -82,6 +78,7 @@ function toAuthUser(row: AuthUserRow): AuthUser {
         appId: row.qq_app_id,
         openid: row.openid,
         source: row.source,
+        superUser: row.super_user === 1,
     };
 }
 
@@ -146,6 +143,7 @@ async function findOrCreateUser(
             qq_app_id: appId,
             openid,
             source: SOURCE_C2C,
+            super_user: 0,
             created_at: timestamp,
             updated_at: timestamp,
         })
@@ -182,7 +180,10 @@ async function touchLastUsed(
     const now = Date.now();
     const lastUsed = token.last_used_at;
     const parsed = lastUsed === null ? Number.NaN : Date.parse(lastUsed);
-    if (Number.isFinite(parsed) && now - parsed < LAST_USED_UPDATE_INTERVAL_MS) {
+    if (
+        Number.isFinite(parsed) &&
+        now - parsed < LAST_USED_UPDATE_INTERVAL_MS
+    ) {
         return;
     }
 
@@ -345,6 +346,28 @@ export function ensureBootstrapAdmin(
     });
 }
 
+export type SetUserSuperUserOptions = {
+    readonly userId: string;
+    readonly superUser: boolean;
+};
+
+/** 设置/取消用户的 super user 标记。 */
+export async function setUserSuperUser(
+    db: Kysely<DatabaseSchema>,
+    options: SetUserSuperUserOptions
+): Promise<UserSummary | undefined> {
+    const { userId, superUser } = options;
+    await db
+        .updateTable("auth_users")
+        .set({
+            super_user: superUser ? 1 : 0,
+            updated_at: nowIso(),
+        })
+        .where("id", "=", userId)
+        .execute();
+    return getUserSummary(db, userId);
+}
+
 /** 查询单个用户的聚合信息。 */
 export async function getUserSummary(
     db: Kysely<DatabaseSchema>,
@@ -377,7 +400,10 @@ export async function listUserSummaries(
         .selectAll()
         .orderBy("created_at", "asc")
         .execute();
-    const roleRows = await db.selectFrom("auth_user_roles").selectAll().execute();
+    const roleRows = await db
+        .selectFrom("auth_user_roles")
+        .selectAll()
+        .execute();
     const tokenRows = await db.selectFrom("auth_tokens").selectAll().execute();
 
     const rolesByUser = new Map<string, string[]>();
@@ -401,9 +427,7 @@ export async function listUserSummaries(
 }
 
 /** 列出去重后的角色名。 */
-export async function listRoles(
-    db: Kysely<DatabaseSchema>
-): Promise<string[]> {
+export async function listRoles(db: Kysely<DatabaseSchema>): Promise<string[]> {
     const rows = await db
         .selectFrom("auth_user_roles")
         .select("role")

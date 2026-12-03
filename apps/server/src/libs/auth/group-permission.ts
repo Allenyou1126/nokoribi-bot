@@ -3,10 +3,9 @@ import type { Bot } from "qq-official-bot";
 
 import { getLogger } from "@/libs/logger";
 
-import { requireAuthenticatedContext } from "./middleware";
-import { badRequest, forbidden, unauthorized } from "./responses";
+import { authenticateForGuard } from "./middleware";
+import { badRequest, forbidden } from "./responses";
 import { maskOpenId } from "./tokens";
-import type { AuthContext } from "./types";
 
 const GROUP_PERMISSION_CACHE_TTL_MS = 60_000;
 
@@ -41,8 +40,7 @@ type GroupPermissionCacheEntry = {
     readonly expiresAt: number;
 };
 
-type GroupPermissionRequest = {
-    readonly auth: AuthContext;
+type GroupPermissionTarget = {
     readonly groupOpenId: string;
     readonly bot: Bot;
 };
@@ -168,19 +166,10 @@ async function readGroupOpenId(
     return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
-async function resolveGroupPermissionRequest(
+async function resolveGroupPermissionTarget(
     c: Context,
     source: GroupIdSource
-): Promise<GroupPermissionRequest | Response> {
-    const missing = requireAuthenticatedContext(c, "requireGroupPermission");
-    if (missing !== undefined) {
-        return missing;
-    }
-    const auth = c.get("auth");
-    if (auth === undefined) {
-        return unauthorized(c);
-    }
-
+): Promise<GroupPermissionTarget | Response> {
     const groupOpenId = await readGroupOpenId(c, source);
     if (groupOpenId === undefined) {
         return badRequest(c, "Missing group_openid.");
@@ -194,7 +183,7 @@ async function resolveGroupPermissionRequest(
         return forbidden(c);
     }
 
-    return { auth, groupOpenId, bot };
+    return { groupOpenId, bot };
 }
 
 /**
@@ -209,18 +198,24 @@ export function requireGroupPermission(
     const mode = options.mode ?? "at-least";
 
     return async function requireGroupPermissionMiddleware(c, next) {
-        const resolved = await resolveGroupPermissionRequest(
-            c,
-            options.source
-        );
-        if (resolved instanceof Response) {
-            return resolved;
+        const auth = authenticateForGuard(c, "requireGroupPermission");
+        if (auth instanceof Response) {
+            return auth;
+        }
+        if (auth.user.superUser) {
+            await next();
+            return;
+        }
+
+        const target = await resolveGroupPermissionTarget(c, options.source);
+        if (target instanceof Response) {
+            return target;
         }
 
         const permission = await resolveGroupPermission(
-            resolved.bot,
-            resolved.groupOpenId,
-            resolved.auth.user.openid
+            target.bot,
+            target.groupOpenId,
+            auth.user.openid
         );
         if (
             permission === undefined ||

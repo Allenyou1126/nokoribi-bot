@@ -6,6 +6,8 @@ export type AuthUser = {
     readonly appId: string;
     readonly openid: string;
     readonly source: string;
+    /** 为 true 时跳过所有权限校验（Role 与群权限）。 */
+    readonly superUser: boolean;
 };
 
 /** Token 的脱敏元信息；不包含明文。 */

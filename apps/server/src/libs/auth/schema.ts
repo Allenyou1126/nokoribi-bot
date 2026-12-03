@@ -3,7 +3,8 @@ import type { Kysely } from "kysely";
 import type { DatabaseSchema, SchemaRegistry } from "@/libs/database";
 
 const SCHEMA_NAME = "auth";
-const MIGRATION_NAME = "001_create_auth_tables";
+const CREATE_TABLES_MIGRATION = "001_create_auth_tables";
+const ADD_SUPER_USER_MIGRATION = "002_add_super_user";
 
 /** `auth_users` 的一行。 */
 export type AuthUserRow = {
@@ -11,6 +12,8 @@ export type AuthUserRow = {
     qq_app_id: string;
     openid: string;
     source: string;
+    /** SQLite 布尔值：1 表示跳过所有权限校验。 */
+    super_user: number;
     created_at: string;
     updated_at: string;
 };
@@ -137,17 +140,33 @@ async function createSystemStateTable(
         .execute();
 }
 
+async function addSuperUserColumn(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    await db.schema
+        .alterTable("auth_users")
+        .addColumn("super_user", "integer", (column) =>
+            column.notNull().defaultTo(0)
+        )
+        .execute();
+}
+
 /** 注册认证模块所需的表与迁移。 */
 export function registerAuthSchema(schemas: SchemaRegistry): void {
     schemas.register({
         name: SCHEMA_NAME,
         migrations: {
-            [MIGRATION_NAME]: {
+            [CREATE_TABLES_MIGRATION]: {
                 async up(db) {
                     await createUsersTable(db);
                     await createUserRolesTable(db);
                     await createTokensTable(db);
                     await createSystemStateTable(db);
+                },
+            },
+            [ADD_SUPER_USER_MIGRATION]: {
+                async up(db) {
+                    await addSuperUserColumn(db);
                 },
             },
         },
