@@ -182,14 +182,8 @@ async function main(): Promise<void> {
     const configPath = `/api/keyword-bomb/${GROUP_ID}`;
 
     assertStatus(await request(app, configPath), 401);
-    assertStatus(
-        await request(app, configPath, { token: member.token }),
-        403
-    );
-    assertStatus(
-        await request(app, configPath, { token: owner.token }),
-        404
-    );
+    assertStatus(await request(app, configPath, { token: member.token }), 403);
+    assertStatus(await request(app, configPath, { token: owner.token }), 404);
 
     assertStatus(
         await request(app, configPath, {
@@ -283,10 +277,7 @@ async function main(): Promise<void> {
         }),
         204
     );
-    assertStatus(
-        await request(app, configPath, { token: owner.token }),
-        404
-    );
+    assertStatus(await request(app, configPath, { token: owner.token }), 404);
     assertStatus(
         await request(app, configPath, {
             method: "DELETE",

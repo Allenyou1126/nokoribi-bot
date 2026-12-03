@@ -56,19 +56,14 @@ export function registerKeywordBombRoutes(
         min: GroupPermission.Admin,
     });
 
-    api.get(
-        BASE_PATH,
-        authenticate,
-        requireGroupAdmin,
-        async (c) => {
-            const groupId = c.req.param("groupId");
-            const config = await dependencies.store.get(groupId);
-            if (config === undefined) {
-                return notFound(c, "Keyword bomb config not found.");
-            }
-            return c.json(config);
+    api.get(BASE_PATH, authenticate, requireGroupAdmin, async (c) => {
+        const groupId = c.req.param("groupId");
+        const config = await dependencies.store.get(groupId);
+        if (config === undefined) {
+            return notFound(c, "Keyword bomb config not found.");
         }
-    );
+        return c.json(config);
+    });
 
     api.put(
         BASE_PATH,
@@ -115,22 +110,19 @@ export function registerKeywordBombRoutes(
         }
     );
 
-    api.delete(
-        BASE_PATH,
-        authenticate,
-        requireGroupAdmin,
-        async (c) => {
-            const groupId = c.req.param("groupId");
-            const removed = await dependencies.store.remove(groupId);
-            dependencies.cancelGroup(groupId);
-            if (removed) {
-                dependencies.logger.info(
-                    `Removed keyword bomb config for group ${maskOpenId(groupId)}.`
-                );
-            }
-            return c.body(null, 204);
+    api.delete(BASE_PATH, authenticate, requireGroupAdmin, async (c) => {
+        const groupId = c.req.param("groupId");
+        const removed = await dependencies.store.remove(groupId);
+        dependencies.cancelGroup(groupId);
+        if (removed) {
+            dependencies.logger.info(
+                `Removed keyword bomb config for group ${maskOpenId(groupId)}.`
+            );
         }
-    );
+        return c.body(null, 204);
+    });
 
-    dependencies.logger.info(`Keyword bomb API registered at /api${BASE_PATH}.`);
+    dependencies.logger.info(
+        `Keyword bomb API registered at /api${BASE_PATH}.`
+    );
 }

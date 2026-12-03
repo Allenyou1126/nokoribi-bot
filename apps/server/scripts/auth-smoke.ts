@@ -288,15 +288,11 @@ async function main(): Promise<void> {
         403
     );
     assertStatus(
-        await request(
-            app,
-            `/api/auth/users/${loginBPayload.user.id}/roles`,
-            {
-                method: "PUT",
-                token: userB.token,
-                body: { roles: [AUTH_USER_READ_ROLE] },
-            }
-        ),
+        await request(app, `/api/auth/users/${loginBPayload.user.id}/roles`, {
+            method: "PUT",
+            token: userB.token,
+            body: { roles: [AUTH_USER_READ_ROLE] },
+        }),
         403
     );
     assertStatus(
@@ -322,15 +318,11 @@ async function main(): Promise<void> {
         200
     );
     assertStatus(
-        await request(
-            app,
-            `/api/auth/users/${loginBPayload.user.id}/roles`,
-            {
-                method: "PUT",
-                token: userB.token,
-                body: { roles: [AUTH_USER_READ_ROLE] },
-            }
-        ),
+        await request(app, `/api/auth/users/${loginBPayload.user.id}/roles`, {
+            method: "PUT",
+            token: userB.token,
+            body: { roles: [AUTH_USER_READ_ROLE] },
+        }),
         403
     );
 
@@ -347,11 +339,9 @@ async function main(): Promise<void> {
         200
     );
     assertStatus(
-        await request(
-            app,
-            `/api/test/group-query?groupOpenId=${GROUP_ID}`,
-            { token: userB.token }
-        ),
+        await request(app, `/api/test/group-query?groupOpenId=${GROUP_ID}`, {
+            token: userB.token,
+        }),
         200
     );
     assertStatus(
@@ -374,10 +364,7 @@ async function main(): Promise<void> {
         }),
         400
     );
-    assertStatus(
-        await request(app, `/api/test/group-path/${GROUP_ID}`),
-        401
-    );
+    assertStatus(await request(app, `/api/test/group-path/${GROUP_ID}`), 401);
 
     const removeLastSuper = await request(
         app,

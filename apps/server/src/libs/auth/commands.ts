@@ -5,8 +5,8 @@ import { getDatabase } from "@/libs/database";
 import { getLogger } from "@/libs/logger";
 
 import { getTokenStatus, issueToken, revokeToken } from "./service";
-import type { AuthTokenInfo } from "./types";
 import { maskOpenId } from "./tokens";
+import type { AuthTokenInfo } from "./types";
 
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const MAX_ISSUES_PER_WINDOW = 5;
@@ -62,7 +62,9 @@ function formatTimestamp(value: string | null): string {
 
 function formatStatus(status: AuthTokenInfo): string {
     const lastUsed =
-        status.lastUsedAt === null ? "从未" : formatTimestamp(status.lastUsedAt);
+        status.lastUsedAt === null
+            ? "从未"
+            : formatTimestamp(status.lastUsedAt);
     return [
         `当前 Token：${status.hint}…`,
         `签发：${formatTimestamp(status.createdAt)}`,
@@ -88,14 +90,11 @@ async function issueAndReply(
     }
 
     const config = getConfig();
-    const result = await issueToken(
-        getDatabase().db,
-        {
-            appId: config.qq.appId,
-            openid,
-            ttlDays: config.auth.tokenTtlDays,
-        }
-    );
+    const result = await issueToken(getDatabase().db, {
+        appId: config.qq.appId,
+        openid,
+        ttlDays: config.auth.tokenTtlDays,
+    });
     getLogger("auth").info(
         `Issued API token for ${maskOpenId(openid)}${reissued ? " (rotated)" : ""}.`
     );
@@ -197,10 +196,7 @@ export function registerAuthCommands(cmd: CommandRegistry): void {
     cmd.command("token", /^token(?:\s+(?<action>new|revoke|status))?$/iu)
         .describe("签发、查看或吊销 API Token")
         .alias("令牌")
-        .arg(
-            "action",
-            param.union("new", "revoke", "status").optional()
-        )
+        .arg("action", param.union("new", "revoke", "status").optional())
         .execute(async (session, { action }) => {
             await handleTokenCommand(session, action);
         });

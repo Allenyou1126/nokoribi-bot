@@ -170,18 +170,18 @@ Dashboard 已打包进 `result/lib/nokoribi-bot/apps/server/dist/public`，无�
 
 常用选项：
 
-| 选项 | 默认值 | 说明 |
-| --- | --- | --- |
-| `user` / `group` | `nokoribi-bot` | 专用系统用户/组 |
-| `dataDir` | `/var/lib/nokoribi-bot` | 状态目录，也是服务工作目录 |
-| `environmentFile` | `null` | 可选的 systemd EnvironmentFile |
-| `openFirewall` | `false` | 开放 `server.port` |
-| `logLevel` | `info` | `error` / `warn` / `info` / `debug` |
-| `server.listen` / `server.port` | `0.0.0.0` / `15156` | 监听地址与端口 |
-| `database.file` | `./data/nokoribi.db` | 相对路径相对 `dataDir` |
-| `qq.appId` / `qq.appSecret` | 无默认 | 启用时必填 |
-| `auth.tokenTtlDays` | `90` | API Token 有效期；`0` 表示永久 |
-| `plugins` | `{}` | 按插件 id 的配置对象 |
+| 选项                            | 默认值                  | 说明                                |
+| ------------------------------- | ----------------------- | ----------------------------------- |
+| `user` / `group`                | `nokoribi-bot`          | 专用系统用户/组                     |
+| `dataDir`                       | `/var/lib/nokoribi-bot` | 状态目录，也是服务工作目录          |
+| `environmentFile`               | `null`                  | 可选的 systemd EnvironmentFile      |
+| `openFirewall`                  | `false`                 | 开放 `server.port`                  |
+| `logLevel`                      | `info`                  | `error` / `warn` / `info` / `debug` |
+| `server.listen` / `server.port` | `0.0.0.0` / `15156`     | 监听地址与端口                      |
+| `database.file`                 | `./data/nokoribi.db`    | 相对路径相对 `dataDir`              |
+| `qq.appId` / `qq.appSecret`     | 无默认                  | 启用时必填                          |
+| `auth.tokenTtlDays`             | `90`                    | API Token 有效期；`0` 表示永久      |
+| `plugins`                       | `{}`                    | 按插件 id 的配置对象                |
 
 完整说明可直接阅读 [`nix/module.nix`](nix/module.nix)。
 
@@ -353,16 +353,16 @@ GET /api/health
 
 ### 认证与角色
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `POST` | `/api/auth/login` | 校验 Bearer Token；首个登录用户自动成为 super user |
-| `GET` | `/api/auth/me` | 当前用户、角色与 Token 元信息 |
-| `DELETE` | `/api/auth/token` | 吊销当前 Token |
-| `GET` | `/api/auth/users` | 列出用户与角色（需 `auth-user-read`） |
-| `GET` | `/api/auth/users/:id` | 用户详情（需 `auth-user-read`） |
-| `PUT` | `/api/auth/users/:id/roles` | 替换角色数组（需 `auth-role-manage`） |
-| `PUT` | `/api/auth/users/:id/super-user` | 设置/取消 super user（需 `auth-superuser-manage`） |
-| `GET` | `/api/auth/roles` | 已有角色去重列表（需 `auth-role-read` 或 `auth-role-manage`） |
+| 方法     | 路径                             | 说明                                                          |
+| -------- | -------------------------------- | ------------------------------------------------------------- |
+| `POST`   | `/api/auth/login`                | 校验 Bearer Token；首个登录用户自动成为 super user            |
+| `GET`    | `/api/auth/me`                   | 当前用户、角色与 Token 元信息                                 |
+| `DELETE` | `/api/auth/token`                | 吊销当前 Token                                                |
+| `GET`    | `/api/auth/users`                | 列出用户与角色（需 `auth-user-read`）                         |
+| `GET`    | `/api/auth/users/:id`            | 用户详情（需 `auth-user-read`）                               |
+| `PUT`    | `/api/auth/users/:id/roles`      | 替换角色数组（需 `auth-role-manage`）                         |
+| `PUT`    | `/api/auth/users/:id/super-user` | 设置/取消 super user（需 `auth-superuser-manage`）            |
+| `GET`    | `/api/auth/roles`                | 已有角色去重列表（需 `auth-role-read` 或 `auth-role-manage`） |
 
 - 401 表示没有、无效或已过期的 Token；403 表示 Token 有效但角色/群权限不足。
 - 首个登录用户自动成为 super user；系统至少保留一个 super user，管理 API
@@ -371,13 +371,12 @@ GET /api/health
   必须持有有效 Token。
 - 不存在单独的 `admin` role；管理权限由以下细粒度角色表达：
 
-| Role | 用途 |
-| --- | --- |
-| `auth-user-read` | 查看用户列表与详情 |
-| `auth-role-read` | 查看角色列表 |
-| `auth-role-manage` | 修改用户角色 |
+| Role                    | 用途                 |
+| ----------------------- | -------------------- |
+| `auth-user-read`        | 查看用户列表与详情   |
+| `auth-role-read`        | 查看角色列表         |
+| `auth-role-manage`      | 修改用户角色         |
 | `auth-superuser-manage` | 设置/取消 super user |
-
 
 - Dashboard 在 `/login` 输入 Token，校验成功后保存到 `localStorage`；收到 401
   会清除本地 Token 并回到登录页。
@@ -418,12 +417,12 @@ api.get(
 
 QQ 私聊：
 
-| 命令 | 说明 |
-| --- | --- |
-| `/token` | 没有 Token 则签发；已有则显示状态 |
-| `/token new` | 重签；旧 Token 立即失效 |
-| `/token revoke` | 吊销当前 Token |
-| `/whoami` | 返回当前私聊 openid，便于配置 |
+| 命令            | 说明                              |
+| --------------- | --------------------------------- |
+| `/token`        | 没有 Token 则签发；已有则显示状态 |
+| `/token new`    | 重签；旧 Token 立即失效           |
+| `/token revoke` | 吊销当前 Token                    |
+| `/whoami`       | 返回当前私聊 openid，便于配置     |
 
 - 一个 QQ 用户最多持有一个 Token；群聊不会签发。
 - Token 只在签发消息中显示一次；泄露后立即重签。
@@ -433,11 +432,11 @@ QQ 私聊：
 所有路由都需要 Bearer Token，并要求 Token 对应用户是目标群的群主或管理员。
 `:groupId` 是 QQ 群 `group_openid`，不是群号。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/keyword-bomb/:groupId` | 读取该群配置；未配置时返回 404 |
-| `PUT` | `/api/keyword-bomb/:groupId` | 创建或更新配置；字段均可选，省略时沿用已有值，新群使用默认值 |
-| `DELETE` | `/api/keyword-bomb/:groupId` | 删除配置并停用；幂等，成功返回 204 |
+| 方法     | 路径                         | 说明                                                         |
+| -------- | ---------------------------- | ------------------------------------------------------------ |
+| `GET`    | `/api/keyword-bomb/:groupId` | 读取该群配置；未配置时返回 404                               |
+| `PUT`    | `/api/keyword-bomb/:groupId` | 创建或更新配置；字段均可选，省略时沿用已有值，新群使用默认值 |
+| `DELETE` | `/api/keyword-bomb/:groupId` | 删除配置并停用；幂等，成功返回 204                           |
 
 `PUT` 请求体：
 
@@ -475,19 +474,19 @@ QQ 私聊：
 super user 自动放行。角色可通过 `PUT /api/auth/users/:id/roles` 分配（需要
 `auth-role-manage`）。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| `GET` | `/api/furry-image/furries` | 列出毛毛、别名与图片数量 |
-| `POST` | `/api/furry-image/furries` | 新增毛毛；请求体 `{"name":"俊杰"}` |
-| `GET` | `/api/furry-image/furries/:id` | 毛毛详情，包含别名与图片列表 |
-| `PATCH` | `/api/furry-image/furries/:id` | 重命名毛毛；请求体 `{"name":"新名称"}` |
-| `DELETE` | `/api/furry-image/furries/:id` | 删除毛毛、别名、图片记录及图片文件 |
-| `PUT` | `/api/furry-image/furries/:id/aliases` | 绑定别名；请求体 `{"alias":"JJ"}`，已存在时移动到该毛毛 |
-| `DELETE` | `/api/furry-image/furries/:id/aliases` | 解绑别名；请求体 `{"alias":"JJ"}` |
-| `POST` | `/api/furry-image/furries/:id/images` | 上传图片；`multipart/form-data`，字段 `file` |
-| `GET` | `/api/furry-image/furries/:id/images` | 列出该毛毛的图片 |
-| `GET` | `/api/furry-image/images/:id/file` | 读取图片二进制，需要同样的 Bearer Token |
-| `DELETE` | `/api/furry-image/images/:id` | 删除图片记录及文件 |
+| 方法     | 路径                                   | 说明                                                    |
+| -------- | -------------------------------------- | ------------------------------------------------------- |
+| `GET`    | `/api/furry-image/furries`             | 列出毛毛、别名与图片数量                                |
+| `POST`   | `/api/furry-image/furries`             | 新增毛毛；请求体 `{"name":"俊杰"}`                      |
+| `GET`    | `/api/furry-image/furries/:id`         | 毛毛详情，包含别名与图片列表                            |
+| `PATCH`  | `/api/furry-image/furries/:id`         | 重命名毛毛；请求体 `{"name":"新名称"}`                  |
+| `DELETE` | `/api/furry-image/furries/:id`         | 删除毛毛、别名、图片记录及图片文件                      |
+| `PUT`    | `/api/furry-image/furries/:id/aliases` | 绑定别名；请求体 `{"alias":"JJ"}`，已存在时移动到该毛毛 |
+| `DELETE` | `/api/furry-image/furries/:id/aliases` | 解绑别名；请求体 `{"alias":"JJ"}`                       |
+| `POST`   | `/api/furry-image/furries/:id/images`  | 上传图片；`multipart/form-data`，字段 `file`            |
+| `GET`    | `/api/furry-image/furries/:id/images`  | 列出该毛毛的图片                                        |
+| `GET`    | `/api/furry-image/images/:id/file`     | 读取图片二进制，需要同样的 Bearer Token                 |
+| `DELETE` | `/api/furry-image/images/:id`          | 删除图片记录及文件                                      |
 
 上传限制：png / jpeg / gif / webp / bmp，单张不超过 10MB。文件名由服务端生成，
 图片写入配置目录下的 `data/furimg/<furryId>/`。
@@ -585,13 +584,13 @@ export default definePlugin({
 
 配置表 `keyword_bomb_groups`：
 
-| 列 | 说明 |
-| --- | --- |
-| `group_id` | QQ 群 `group_openid`，主键 |
-| `keywords` | JSON 字符串数组，例如 `["广告","加群"]` |
+| 列                                        | 说明                                       |
+| ----------------------------------------- | ------------------------------------------ |
+| `group_id`                                | QQ 群 `group_openid`，主键                 |
+| `keywords`                                | JSON 字符串数组，例如 `["广告","加群"]`    |
 | `delay_min_seconds` / `delay_max_seconds` | 随机延时区间，默认 5–15 秒，允许 0–3600 秒 |
-| `mute_seconds` | 禁言时长，默认 600 秒，允许 1–2592000 秒 |
-| `created_at` / `updated_at` | ISO 时间 |
+| `mute_seconds`                            | 禁言时长，默认 600 秒，允许 1–2592000 秒   |
+| `created_at` / `updated_at`               | ISO 时间                                   |
 
 单群最多 200 个关键词，单个关键词最多 100 字符。运行前提：机器人已开启群内全部消息接收，并且是群管理员、具备群成员禁言接口权限。
 

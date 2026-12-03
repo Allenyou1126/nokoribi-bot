@@ -149,9 +149,7 @@ async function createSystemStateTable(
         .execute();
 }
 
-async function addSuperUserColumn(
-    db: Kysely<DatabaseSchema>
-): Promise<void> {
+async function addSuperUserColumn(db: Kysely<DatabaseSchema>): Promise<void> {
     await db.schema
         .alterTable("auth_users")
         .addColumn("super_user", "integer", (column) =>
@@ -160,9 +158,7 @@ async function addSuperUserColumn(
         .execute();
 }
 
-async function promoteBootstrapUser(
-    db: Kysely<DatabaseSchema>
-): Promise<void> {
+async function promoteBootstrapUser(db: Kysely<DatabaseSchema>): Promise<void> {
     const marker = await db
         .selectFrom("auth_system_state")
         .select("value")
@@ -225,9 +221,7 @@ async function ensureAtLeastOneSuperUser(
         .execute();
 }
 
-async function splitLegacyAdminRole(
-    db: Kysely<DatabaseSchema>
-): Promise<void> {
+async function splitLegacyAdminRole(db: Kysely<DatabaseSchema>): Promise<void> {
     const adminRoles = await db
         .selectFrom("auth_user_roles")
         .selectAll()

@@ -23,12 +23,9 @@ type AuthProviderProps = {
 export function AuthProvider({ children }: AuthProviderProps) {
     const [state, setState] = useState<AuthState>({ status: "loading" });
 
-    const applySession = useCallback(
-        (session: AuthSession) => {
-            setState({ status: "authenticated", session });
-        },
-        []
-    );
+    const applySession = useCallback((session: AuthSession) => {
+        setState({ status: "authenticated", session });
+    }, []);
 
     const applyAnonymous = useCallback(() => {
         setState({ status: "anonymous" });

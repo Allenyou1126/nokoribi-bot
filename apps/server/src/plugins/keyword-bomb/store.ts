@@ -181,8 +181,7 @@ function normalizeInput(input: KeywordBombConfigInput): NormalizedConfig {
         input.delayMinSeconds ?? KEYWORD_BOMB_DEFAULTS.delayMinSeconds;
     const delayMaxSeconds =
         input.delayMaxSeconds ?? KEYWORD_BOMB_DEFAULTS.delayMaxSeconds;
-    const muteSeconds =
-        input.muteSeconds ?? KEYWORD_BOMB_DEFAULTS.muteSeconds;
+    const muteSeconds = input.muteSeconds ?? KEYWORD_BOMB_DEFAULTS.muteSeconds;
     assertDelayRange(delayMinSeconds, delayMaxSeconds);
     assertMuteSeconds(muteSeconds);
 

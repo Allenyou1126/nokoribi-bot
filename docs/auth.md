@@ -28,14 +28,14 @@
 
 ## 3. 术语
 
-| 术语 | 含义 |
-| --- | --- |
-| User | 一个 QQ 用户，由 `(qq_app_id, openid, source)` 标识 |
-| Token | 私聊签发的 Bearer 凭据，与 User 1:1 |
-| Role | 授予 User 的字符串权限，如 `auth-role-manage` |
-| GroupPermission | 用户在群内的权限枚举：Member / Admin / Owner |
-| AuthContext | Token 认证后的 `{ user, roles, token }` |
-| group_openid | QQ 群 OpenID，群权限查询使用的群标识 |
+| 术语            | 含义                                                |
+| --------------- | --------------------------------------------------- |
+| User            | 一个 QQ 用户，由 `(qq_app_id, openid, source)` 标识 |
+| Token           | 私聊签发的 Bearer 凭据，与 User 1:1                 |
+| Role            | 授予 User 的字符串权限，如 `auth-role-manage`       |
+| GroupPermission | 用户在群内的权限枚举：Member / Admin / Owner        |
+| AuthContext     | Token 认证后的 `{ user, roles, token }`             |
+| group_openid    | QQ 群 OpenID，群权限查询使用的群标识                |
 
 ## 4. 总体模型
 
@@ -58,15 +58,15 @@ QQ 用户 (app_id + openid)
 
 ### 5.1 auth_users
 
-| 列 | 类型 | 说明 |
-| --- | --- | --- |
-| `id` | `text` PK | UUID |
-| `qq_app_id` | `text` not null | 机器人 AppID |
-| `openid` | `text` not null | 私聊 `user_openid` |
-| `source` | `text` not null default `'c2c'` | 预留 `group` / `union` |
-| `super_user` | `integer` not null default `0` | `1` 表示跳过所有权限校验 |
-| `created_at` | `text` not null | ISO 时间 |
-| `updated_at` | `text` not null | ISO 时间 |
+| 列           | 类型                            | 说明                     |
+| ------------ | ------------------------------- | ------------------------ |
+| `id`         | `text` PK                       | UUID                     |
+| `qq_app_id`  | `text` not null                 | 机器人 AppID             |
+| `openid`     | `text` not null                 | 私聊 `user_openid`       |
+| `source`     | `text` not null default `'c2c'` | 预留 `group` / `union`   |
+| `super_user` | `integer` not null default `0`  | `1` 表示跳过所有权限校验 |
+| `created_at` | `text` not null                 | ISO 时间                 |
+| `updated_at` | `text` not null                 | ISO 时间                 |
 
 - 唯一约束：`(qq_app_id, openid, source)`。
 - 用户行在首次签发 Token 时创建；角色授予针对已有用户。需要“先授予、后登录”时，后续再增加按 openid 创建用户的管理端点。
@@ -74,12 +74,12 @@ QQ 用户 (app_id + openid)
 
 ### 5.2 auth_user_roles
 
-| 列 | 类型 | 说明 |
-| --- | --- | --- |
-| `user_id` | `text` not null | FK `auth_users(id)` ON DELETE CASCADE |
-| `role` | `text` not null | 小写字符串 |
-| `granted_by` | `text` null | FK `auth_users(id)` ON DELETE SET NULL；NULL 表示引导或迁移授予 |
-| `granted_at` | `text` not null | ISO 时间 |
+| 列           | 类型            | 说明                                                            |
+| ------------ | --------------- | --------------------------------------------------------------- |
+| `user_id`    | `text` not null | FK `auth_users(id)` ON DELETE CASCADE                           |
+| `role`       | `text` not null | 小写字符串                                                      |
+| `granted_by` | `text` null     | FK `auth_users(id)` ON DELETE SET NULL；NULL 表示引导或迁移授予 |
+| `granted_at` | `text` not null | ISO 时间                                                        |
 
 - 主键：`(user_id, role)`。
 - 一个用户可有多个角色；`requireRole` 默认 ANY 语义。
@@ -88,14 +88,14 @@ QQ 用户 (app_id + openid)
 
 ### 5.3 auth_tokens
 
-| 列 | 类型 | 说明 |
-| --- | --- | --- |
-| `user_id` | `text` PK | FK `auth_users(id)` ON DELETE CASCADE |
-| `token_hash` | `text` not null | SHA-256 hex，唯一 |
-| `token_hint` | `text` not null | `nkb_` + 前 8 字符 |
-| `created_at` | `text` not null | ISO 时间 |
-| `expires_at` | `text` null | NULL 表示永久 |
-| `last_used_at` | `text` null | 节流更新 |
+| 列             | 类型            | 说明                                  |
+| -------------- | --------------- | ------------------------------------- |
+| `user_id`      | `text` PK       | FK `auth_users(id)` ON DELETE CASCADE |
+| `token_hash`   | `text` not null | SHA-256 hex，唯一                     |
+| `token_hint`   | `text` not null | `nkb_` + 前 8 字符                    |
+| `created_at`   | `text` not null | ISO 时间                              |
+| `expires_at`   | `text` null     | NULL 表示永久                         |
+| `last_used_at` | `text` null     | 节流更新                              |
 
 - `user_id` 作为主键，强制“一人一 Token”。
 - 重签：对同一 `user_id` 做 UPSERT，旧 Token 立即失效。
@@ -104,10 +104,10 @@ QQ 用户 (app_id + openid)
 
 ### 5.4 auth_system_state
 
-| 列 | 类型 | 说明 |
-| --- | --- | --- |
-| `key` | `text` PK | 状态键 |
-| `value` | `text` not null | 状态值 |
+| 列           | 类型            | 说明     |
+| ------------ | --------------- | -------- |
+| `key`        | `text` PK       | 状态键   |
+| `value`      | `text` not null | 状态值   |
 | `updated_at` | `text` not null | ISO 时间 |
 
 - 使用一行 `bootstrap_admin_user_id`（历史 key 名）保证“首个登录用户成为 super user”只发生一次。
@@ -135,12 +135,12 @@ QQ 用户 (app_id + openid)
 
 仅私聊可用；群聊与频道 DM 不签发。
 
-| 命令 | 行为 |
-| --- | --- |
-| `/token` | 没有 Token 则签发；已有则返回状态（hint、签发时间、过期时间、最后使用） |
-| `/token new` | 重签；旧 Token 立即失效 |
-| `/token revoke` | 吊销当前 Token |
-| `/whoami` | 返回当前私聊 openid，便于配置与排障 |
+| 命令            | 行为                                                                    |
+| --------------- | ----------------------------------------------------------------------- |
+| `/token`        | 没有 Token 则签发；已有则返回状态（hint、签发时间、过期时间、最后使用） |
+| `/token new`    | 重签；旧 Token 立即失效                                                 |
+| `/token revoke` | 吊销当前 Token                                                          |
+| `/whoami`       | 返回当前私聊 openid，便于配置与排障                                     |
 
 - 只处理 `message.private`，且拒绝 `sub_type === "direct"`（频道私信，openid 作用域不同）。
 - 群聊发这些命令只回复“请私聊”，不签发、不回显。
@@ -172,9 +172,9 @@ QQ 用户 (app_id + openid)
 
 - Dashboard 登录调用 `POST /api/auth/login`，携带 Bearer Token。
 - Token 认证成功后执行 `ensureBootstrapSuperUser(userId)`：
-  1. 在事务中尝试插入 `auth_system_state('bootstrap_admin_user_id', userId)`，使用 `ON CONFLICT DO NOTHING RETURNING key`。
-  2. 只有插入成功的请求，才把对应用户的 `super_user` 设为 `1`。
-  3. 两步在同一事务中完成，失败回滚 marker 与标记。
+    1. 在事务中尝试插入 `auth_system_state('bootstrap_admin_user_id', userId)`，使用 `ON CONFLICT DO NOTHING RETURNING key`。
+    2. 只有插入成功的请求，才把对应用户的 `super_user` 设为 `1`。
+    3. 两步在同一事务中完成，失败回滚 marker 与标记。
 - 并发时只有一个请求能插入 marker，另一个不会获得 super user。
 - 第一个登录的用户成为 super user；之后登录的用户不会自动获得该标记。
 - 不存在单独的 `admin` role；管理权限由 `auth-user-read`、`auth-role-read`、`auth-role-manage`、`auth-superuser-manage` 等细粒度角色表达。
@@ -242,13 +242,15 @@ QQ 用户 (app_id + openid)
 api.get("/health", handler); // public
 api.get("/auth/me", tokenAuth(), handler);
 api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
-api.get("/groups/:groupOpenId/settings",
+api.get(
+    "/groups/:groupOpenId/settings",
     tokenAuth(),
     requireGroupPermission({
         source: { kind: "path", name: "groupOpenId" },
         min: GroupPermission.Admin,
     }),
-    handler);
+    handler
+);
 ```
 
 ### 9.2 tokenAuth
@@ -256,8 +258,8 @@ api.get("/groups/:groupOpenId/settings",
 - 显式添加到需要认证的路由，例如 `api.get("/auth/me", tokenAuth(), handler)`。
 - 解析 `Authorization: Bearer`；缺失、格式错误、未知、过期均返回 401 JSON + `WWW-Authenticate: Bearer`。
 - 成功后设置：
-  - `c.set("openId", user.openid)`：Token 对应的 QQ openid。
-  - `c.set("auth", { user, roles, token })`：供守卫与 handler 使用。
+    - `c.set("openId", user.openid)`：Token 对应的 QQ openid。
+    - `c.set("auth", { user, roles, token })`：供守卫与 handler 使用。
 - 类型上通过 `ContextVariableMap` 声明 `openId: string` 与 `auth: AuthContext`，避免裸字符串。
 - 只认 Bearer，不认 query/cookie。
 - 401 与 403 分离：`tokenAuth` 只负责 401；403 由 `requireRole` / `requireGroupPermission` 产生。
@@ -303,9 +305,9 @@ requireGroupPermission({
 - 等级：`Member 0 < Admin 1 < Owner 2`。
 - `min` 默认“至少”语义：`Admin` 允许 Admin 与 Owner；`mode: "exact"` 可选精确匹配。
 - `source` 支持三种变体：
-  - `{ kind: "path", name }`：`c.req.param(name)`。
-  - `{ kind: "query", name }`：`c.req.query(name)`。
-  - `{ kind: "body", name }`：`await c.req.raw.clone().json()` 读取顶层字段；缺失或非字符串返回 400。
+    - `{ kind: "path", name }`：`c.req.param(name)`。
+    - `{ kind: "query", name }`：`c.req.query(name)`。
+    - `{ kind: "body", name }`：`await c.req.raw.clone().json()` 读取顶层字段；缺失或非字符串返回 400。
 - body 变体通过 clone 读取，不消费原请求；应放在其他 body 解析之前。大 body 或上传接口改用 handler 内的 `assertGroupPermission(c, groupOpenId, min)`。
 - 群 ID 缺失或非法：400；权限不足或非群成员：403。
 - QQ API 失败、机器人不在群、平台权限不足：403 fail closed，并记录原因。
@@ -320,12 +322,12 @@ requireGroupPermission({
 
 `auth_group_members` 备选结构：
 
-| 列 | 类型 | 说明 |
-| --- | --- | --- |
-| `group_openid` | `text` not null | 群标识 |
-| `member_openid` | `text` not null | 群成员标识 |
-| `user_id` | `text` not null | FK `auth_users(id)` |
-| `updated_at` | `text` not null | ISO 时间 |
+| 列              | 类型            | 说明                |
+| --------------- | --------------- | ------------------- |
+| `group_openid`  | `text` not null | 群标识              |
+| `member_openid` | `text` not null | 群成员标识          |
+| `user_id`       | `text` not null | FK `auth_users(id)` |
+| `updated_at`    | `text` not null | ISO 时间            |
 
 - 主键：`(group_openid, member_openid)`。
 - 由群消息事件填充；通过 `union_openid` 或同值与 User 关联。
@@ -358,17 +360,17 @@ api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 
 ## 10. 角色管理 API
 
-| 方法 | 路径 | 权限 | 说明 |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | 公开 | 健康检查 |
-| `POST` | `/api/auth/login` | `tokenAuth` | 校验 Token；首个登录引导 super user；返回 user/token |
-| `GET` | `/api/auth/me` | `tokenAuth` | 当前用户、角色、Token 元信息 |
-| `DELETE` | `/api/auth/token` | `tokenAuth` | 吊销当前 Token |
-| `GET` | `/api/auth/users` | `tokenAuth` + `auth-user-read` | 用户列表（脱敏 openid、角色、Token hint） |
-| `GET` | `/api/auth/users/:id` | `tokenAuth` + `auth-user-read` | 用户详情 |
-| `PUT` | `/api/auth/users/:id/roles` | `tokenAuth` + `auth-role-manage` | 替换用户角色数组 |
-| `PUT` | `/api/auth/users/:id/super-user` | `tokenAuth` + `auth-superuser-manage` | 设置/取消 `superUser` |
-| `GET` | `/api/auth/roles` | `tokenAuth` + `auth-role-read` / `auth-role-manage` | 已有角色去重列表（可选） |
+| 方法     | 路径                             | 权限                                                | 说明                                                 |
+| -------- | -------------------------------- | --------------------------------------------------- | ---------------------------------------------------- |
+| `GET`    | `/api/health`                    | 公开                                                | 健康检查                                             |
+| `POST`   | `/api/auth/login`                | `tokenAuth`                                         | 校验 Token；首个登录引导 super user；返回 user/token |
+| `GET`    | `/api/auth/me`                   | `tokenAuth`                                         | 当前用户、角色、Token 元信息                         |
+| `DELETE` | `/api/auth/token`                | `tokenAuth`                                         | 吊销当前 Token                                       |
+| `GET`    | `/api/auth/users`                | `tokenAuth` + `auth-user-read`                      | 用户列表（脱敏 openid、角色、Token hint）            |
+| `GET`    | `/api/auth/users/:id`            | `tokenAuth` + `auth-user-read`                      | 用户详情                                             |
+| `PUT`    | `/api/auth/users/:id/roles`      | `tokenAuth` + `auth-role-manage`                    | 替换用户角色数组                                     |
+| `PUT`    | `/api/auth/users/:id/super-user` | `tokenAuth` + `auth-superuser-manage`               | 设置/取消 `superUser`                                |
+| `GET`    | `/api/auth/roles`                | `tokenAuth` + `auth-role-read` / `auth-role-manage` | 已有角色去重列表（可选）                             |
 
 - 管理 API 用 `tokenAuth()` + 对应细粒度角色保护；super user 直接绕过角色检查。
 - 细粒度角色：`auth-user-read`、`auth-role-read`、`auth-role-manage`、`auth-superuser-manage`。
@@ -408,34 +410,34 @@ api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 
 ## 13. 验证计划
 
-| 场景 | 预期 |
-| --- | --- |
-| `/token` 首次 | 返回 Token；DB 有 hash/hint；用户无角色 |
-| `/token` 再次 | 返回状态，不重签 |
-| `/token new` | 新 Token 可用；旧 Token 401 |
-| `/token revoke` | 当前 Token 401；用户/角色保留 |
-| 群聊 `/token` | 回复“请私聊”；不签发 |
-| Dashboard 无 Token | 跳转 `/login` |
-| Dashboard 错误 Token | 提示无效；不写 localStorage |
-| Dashboard 正确 Token | 进入；刷新仍登录 |
-| 401 处理 | 清除 Token；跳转 `/login` |
-| 首个登录 | 自动 super user；第二个用户非 super user |
-| 管理 API 授权 | 无对应细粒度角色 403；有角色可操作 |
-| 最后一个 super user | 拒绝取消 |
-| `requireRole` | 有角色通过；无角色 403 |
-| `superUser = true` 的 `requireRole` | 无角色也通过 |
-| `superUser = true` 的 `requireGroupPermission` | 不解析群 ID/不查群成员也通过 |
-| `superUser` 撤销后 | 恢复角色/群权限检查 |
-| `PUT /super-user` 无 `auth-superuser-manage` | 403 |
-| 群权限 path/query/body | 正确解析；缺失 400；不足 403 |
-| 群权限等级 | Member/Admin/Owner 按 min 判断 |
-| QQ API 失败 | 403 fail closed |
-| `/api/health` | 无 Token 200 |
-| 未加 `tokenAuth()` 的 API | 无 Token 200（默认公开） |
-| 显式 `tokenAuth()` 的 API | 无 Token 401 |
-| 漏加 `tokenAuth()` 但使用 `requireRole` | 401 + 缺少 tokenAuth 警告 |
-| OIDC 清理 | 无 `@hono/oidc-auth` / `oidc` 配置；旧路由 404 |
-| 构建 | `pnpm typecheck` / `pnpm lint` / `pnpm build` 通过 |
+| 场景                                           | 预期                                               |
+| ---------------------------------------------- | -------------------------------------------------- |
+| `/token` 首次                                  | 返回 Token；DB 有 hash/hint；用户无角色            |
+| `/token` 再次                                  | 返回状态，不重签                                   |
+| `/token new`                                   | 新 Token 可用；旧 Token 401                        |
+| `/token revoke`                                | 当前 Token 401；用户/角色保留                      |
+| 群聊 `/token`                                  | 回复“请私聊”；不签发                               |
+| Dashboard 无 Token                             | 跳转 `/login`                                      |
+| Dashboard 错误 Token                           | 提示无效；不写 localStorage                        |
+| Dashboard 正确 Token                           | 进入；刷新仍登录                                   |
+| 401 处理                                       | 清除 Token；跳转 `/login`                          |
+| 首个登录                                       | 自动 super user；第二个用户非 super user           |
+| 管理 API 授权                                  | 无对应细粒度角色 403；有角色可操作                 |
+| 最后一个 super user                            | 拒绝取消                                           |
+| `requireRole`                                  | 有角色通过；无角色 403                             |
+| `superUser = true` 的 `requireRole`            | 无角色也通过                                       |
+| `superUser = true` 的 `requireGroupPermission` | 不解析群 ID/不查群成员也通过                       |
+| `superUser` 撤销后                             | 恢复角色/群权限检查                                |
+| `PUT /super-user` 无 `auth-superuser-manage`   | 403                                                |
+| 群权限 path/query/body                         | 正确解析；缺失 400；不足 403                       |
+| 群权限等级                                     | Member/Admin/Owner 按 min 判断                     |
+| QQ API 失败                                    | 403 fail closed                                    |
+| `/api/health`                                  | 无 Token 200                                       |
+| 未加 `tokenAuth()` 的 API                      | 无 Token 200（默认公开）                           |
+| 显式 `tokenAuth()` 的 API                      | 无 Token 401                                       |
+| 漏加 `tokenAuth()` 但使用 `requireRole`        | 401 + 缺少 tokenAuth 警告                          |
+| OIDC 清理                                      | 无 `@hono/oidc-auth` / `oidc` 配置；旧路由 404     |
+| 构建                                           | `pnpm typecheck` / `pnpm lint` / `pnpm build` 通过 |
 
 - openid 实测：同一 QQ 号私聊 + 群聊，比较 `sender.user_openid` 与 `union_openid`，记录脱敏哈希；决定直接查询或启用映射。
 - 群成员 API 实测：机器人在目标群、不同权限下调用 `getGroupMemberInfo`，确认可用性。

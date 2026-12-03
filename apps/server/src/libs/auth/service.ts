@@ -357,9 +357,7 @@ export async function setUserSuperUser(
         if (!superUser && user.super_user === 1) {
             const otherSuperUsers = await transaction
                 .selectFrom("auth_users")
-                .select((expression) =>
-                    expression.fn.countAll().as("count")
-                )
+                .select((expression) => expression.fn.countAll().as("count"))
                 .where("super_user", "=", 1)
                 .where("id", "!=", userId)
                 .executeTakeFirstOrThrow();
