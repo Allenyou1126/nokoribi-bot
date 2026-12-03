@@ -1,5 +1,5 @@
 import { useMediaQuery } from "@mantine/hooks";
-import { Bomb, LayoutDashboard, Menu } from "lucide-react";
+import { Bomb, LayoutDashboard, Menu, PawPrint } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
@@ -24,6 +24,9 @@ function pageLabel(pathname: string): string {
     }
     if (pathname === "/keyword-bomb") {
         return "猜词炸弹";
+    }
+    if (pathname === "/furry-image") {
+        return "毛毛图库";
     }
     if (pathname === "/forbidden") {
         return "权限不足";
@@ -114,14 +117,22 @@ function Rail({ user, state, closeNav, inert }: RailProps) {
                 </NavLink>
                 <NavLink
                     className="rail__link"
-                    to="/keyword-bomb"
+                    to="/furry-image"
                     onClick={closeNav}
                 >
-                    <Bomb
+                    <PawPrint
                         className="rail__icon"
                         size={18}
                         strokeWidth={1.8}
                     />
+                    <span className="rail__label">毛毛图库</span>
+                </NavLink>
+                <NavLink
+                    className="rail__link"
+                    to="/keyword-bomb"
+                    onClick={closeNav}
+                >
+                    <Bomb className="rail__icon" size={18} strokeWidth={1.8} />
                     <span className="rail__label">猜词炸弹</span>
                 </NavLink>
             </nav>

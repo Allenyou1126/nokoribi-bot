@@ -61,6 +61,7 @@ Nix：
 - `apps/server/src/routes/api.ts`：JSON API，当前提供 `GET /api/health`
 - `apps/server/scripts/copy-dashboard.mjs`：构建时把 `apps/dashboard/dist` 复制到 `apps/server/dist/public`
 - `apps/dashboard/`：Vite + React SPA，入口 `src/main.tsx`，路由 `src/router.tsx`
+- `apps/dashboard/src/pages/FurryImagePage.tsx`：毛毛图库页面，调用 `/api/furry-image/*` 管理毛毛、别名与图片，需要 `furry-image` 角色
 - `apps/dashboard/vite.config.ts`：开发端口 5173，`/api` 代理到 `http://127.0.0.1:15156`
 - 路径别名 `@/*` → 各自应用内的 `src/*`（tsconfig paths；Server 另有 tsdown alias，Dashboard 另有 Vite alias）
 

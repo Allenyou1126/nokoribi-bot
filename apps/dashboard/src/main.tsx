@@ -17,6 +17,7 @@ import { ThemeColorSync } from "@/theme/ThemeColorSync";
 import "@/styles/tokens.css";
 import "@/styles/shell.css";
 import "@/styles/keyword-bomb.css";
+import "@/styles/furry-image.css";
 
 const colorSchemeManager = localStorageColorSchemeManager({
     key: "nokoribi.color-scheme.v1",

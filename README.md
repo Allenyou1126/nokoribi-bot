@@ -571,6 +571,9 @@ export default definePlugin({
 管理通过 HTTP API 完成，见「API → furry-image 管理」；需要 `furry-image`
 角色。旧版的 `/furimg furry|alias|image` 聊天命令不再提供。
 
+Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理操作：搜索与选择
+毛毛、增删改、别名维护、图片上传/预览/删除。
+
 ### keyword-bomb
 
 按群配置监听群消息：命中关键词后随机等待一段时间，再禁言发送者。

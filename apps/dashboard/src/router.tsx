@@ -4,6 +4,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { AppLayout } from "@/layouts/AppLayout";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { ForbiddenPage } from "@/pages/ForbiddenPage";
+import { FurryImagePage } from "@/pages/FurryImagePage";
 import { KeywordBombPage } from "@/pages/KeywordBombPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
                 element: <AppLayout />,
                 children: [
                     { index: true, element: <DashboardPage /> },
+                    { path: "furry-image", element: <FurryImagePage /> },
                     { path: "keyword-bomb", element: <KeywordBombPage /> },
                     { path: "forbidden", element: <ForbiddenPage /> },
                     { path: "*", element: <NotFoundPage /> },

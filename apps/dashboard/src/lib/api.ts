@@ -139,7 +139,9 @@ export async function apiFetch(
 ): Promise<Response> {
     const token = getStoredToken();
     const headers = new Headers(init.headers);
-    headers.set("Accept", "application/json");
+    if (!headers.has("Accept")) {
+        headers.set("Accept", "application/json");
+    }
     if (token !== null) {
         headers.set("Authorization", `Bearer ${token}`);
     }
