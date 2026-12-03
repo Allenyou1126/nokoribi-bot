@@ -3,12 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchHealth } from "@/lib/api";
 import type { HealthResponse } from "@/lib/api";
 
-type HealthState =
+export type HealthState =
     | { status: "loading" }
     | { status: "online"; data: HealthResponse }
     | { status: "offline"; message: string };
 
-type UseHealthResult = {
+export type UseHealthResult = {
     state: HealthState;
     refresh: () => void;
 };
@@ -25,10 +25,14 @@ export function useHealth(): UseHealthResult {
             }
         } catch (error: unknown) {
             if (!signal.aborted) {
+                const message =
+                    error instanceof Error &&
+                    error.message.startsWith("API 返回")
+                        ? error.message
+                        : "无法连接到 API";
                 setState({
                     status: "offline",
-                    message:
-                        error instanceof Error ? error.message : "未知错误",
+                    message,
                 });
             }
         }

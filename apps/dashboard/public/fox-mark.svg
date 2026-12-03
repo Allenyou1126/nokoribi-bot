@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Nokoribi fox mark">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#b9edff" />
+            <stop offset="1" stop-color="#2e9fd8" />
+        </linearGradient>
+        <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff" />
+            <stop offset="1" stop-color="#e6f7ff" />
+        </linearGradient>
+    </defs>
+    <rect x="4" y="4" width="40" height="40" rx="13" fill="url(#bg)" />
+    <path d="M8 13 L9 1 L22 10 Z" fill="#7dd3f5" />
+    <path d="M40 13 L39 1 L26 10 Z" fill="#7dd3f5" />
+    <path d="M9 5 L9.5 1 L15 6 Z" fill="#ff7a59" />
+    <path d="M39 5 L38.5 1 L33 6 Z" fill="#ff7a59" />
+    <path
+        d="M12 19 C12 14 17 12 24 12 C31 12 36 14 36 19 L36 30 C36 36 30 41 24 41 C18 41 12 36 12 30 Z"
+        fill="url(#face)"
+    />
+    <circle cx="19" cy="27" r="2.2" fill="#0b2233" />
+    <circle cx="29" cy="27" r="2.2" fill="#0b2233" />
+    <circle cx="24" cy="19.5" r="1.4" fill="#ff7a59" />
+    <path
+        d="M20.5 33 Q24 35.8 27.5 33"
+        fill="none"
+        stroke="#0b2233"
+        stroke-width="1.8"
+        stroke-linecap="round"
+    />
+</svg>

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
 import { useAuth } from "@/auth/useAuth";
+import { AuthLoading } from "@/components/AuthLoading";
 
 export function RequireAuth() {
     const { status } = useAuth();
@@ -9,15 +10,7 @@ export function RequireAuth() {
     const loginState = useMemo(() => ({ from: location }), [location]);
 
     if (status === "loading") {
-        return (
-            <output className="auth-loading">
-                <span
-                    className="status-dot status-dot--loading"
-                    aria-hidden="true"
-                />
-                正在恢复会话…
-            </output>
-        );
+        return <AuthLoading />;
     }
 
     if (status === "anonymous") {

@@ -1,5 +1,5 @@
-import { useEffect } from "react";
 import { useComputedColorScheme } from "@mantine/core";
+import { useEffect } from "react";
 
 /**
  * Keep the browser chrome color in sync with the resolved theme. Mantine
@@ -9,6 +9,7 @@ export function ThemeColorSync() {
     const scheme = useComputedColorScheme("light");
 
     useEffect(() => {
+        document.documentElement.style.colorScheme = scheme;
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta !== null) {
             meta.setAttribute(

@@ -49,8 +49,7 @@
     --shadow-md: 0 10px 30px rgb(15 60 90 / 8%);
     --shadow-lg: 0 24px 60px rgb(15 60 90 / 14%);
     --glow-primary:
-        0 0 0 1px rgb(95 200 242 / 22%),
-        0 0 34px rgb(95 200 242 / 18%);
+        0 0 0 1px rgb(95 200 242 / 22%), 0 0 34px rgb(95 200 242 / 18%);
     --scrim: rgb(6 19 30 / 35%);
     --grid-line: rgb(15 118 168 / 5.5%);
 }
@@ -99,22 +98,21 @@
     --shadow-md: 0 10px 30px rgb(0 0 0 / 32%);
     --shadow-lg: 0 24px 60px rgb(0 0 0 / 50%);
     --glow-primary:
-        0 0 0 1px rgb(91 200 245 / 22%),
-        0 0 40px rgb(91 200 245 / 16%);
+        0 0 0 1px rgb(91 200 245 / 22%), 0 0 40px rgb(91 200 245 / 16%);
     --scrim: rgb(0 0 0 / 55%);
     --grid-line: rgb(91 200 245 / 4.5%);
 }
 
 :root {
     --font-display:
-        "Space Grotesk Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
-        sans-serif;
+        "Space Grotesk Variable", "Noto Sans SC", "PingFang SC",
+        "Microsoft YaHei", sans-serif;
     --font-sans:
-        "Instrument Sans Variable", "Noto Sans SC", "PingFang SC", "Noto Sans CJK SC",
-        "Microsoft YaHei", system-ui, sans-serif;
+        "Instrument Sans Variable", "Noto Sans SC", "PingFang SC",
+        "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
     --font-mono:
-        "JetBrains Mono Variable", "Noto Sans SC", ui-monospace, "SFMono-Regular",
-        monospace;
+        "JetBrains Mono Variable", "Noto Sans SC", ui-monospace,
+        "SFMono-Regular", monospace;
 
     --radius-sm: 8px;
     --radius-md: 12px;

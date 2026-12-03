@@ -1,124 +1,254 @@
-import { useCallback, useState } from "react";
-import { NavLink, Outlet } from "react-router";
-import type { NavLinkRenderProps } from "react-router";
+import { useMediaQuery } from "@mantine/hooks";
+import { LayoutDashboard, Menu } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { useAuth } from "@/auth/useAuth";
+import { ProfileMenu } from "@/components/ProfileMenu";
+import { StatusChip } from "@/components/StatusChip";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
+import { useHealth } from "@/hooks/useHealth";
+import type { HealthState } from "@/hooks/useHealth";
+import { formatUptimeCompact } from "@/lib/format";
 
-function navLinkClassName({ isActive }: NavLinkRenderProps): string {
-    return isActive
-        ? "site-nav__link site-nav__link--active"
-        : "site-nav__link";
+export type AppOutletContext = {
+    readonly healthState: HealthState;
+    readonly refreshHealth: () => void;
+};
+
+type AuthedUser = NonNullable<ReturnType<typeof useAuth>["user"]>;
+
+function pageLabel(pathname: string): string {
+    if (pathname === "/") {
+        return "概览";
+    }
+    if (pathname === "/forbidden") {
+        return "权限不足";
+    }
+    return "页面不存在";
+}
+
+function statusMain(state: HealthState): string {
+    if (state.status === "online") {
+        return "API 已连接";
+    }
+    if (state.status === "loading") {
+        return "正在检测";
+    }
+    return "API 未连接";
+}
+
+function statusMeta(state: HealthState): string {
+    if (state.status === "online") {
+        return `${formatUptimeCompact(state.data.uptime)} · SQLite · ${state.data.database.latencyMs.toFixed(2)} ms`;
+    }
+    if (state.status === "loading") {
+        return "正在读取 /api/health";
+    }
+    return state.message;
+}
+
+function statusDotClass(state: HealthState): string {
+    if (state.status === "online") {
+        return "status-dot status-dot--online";
+    }
+    if (state.status === "loading") {
+        return "status-dot status-dot--loading";
+    }
+    return "status-dot status-dot--offline";
+}
+
+function Brand({ closeNav }: { readonly closeNav: () => void }) {
+    return (
+        <Link
+            className="brand"
+            to="/"
+            aria-label="Nokoribi 概览"
+            onClick={closeNav}
+        >
+            <img
+                className="brand__mark"
+                src="/fox-mark.svg"
+                alt=""
+                width="38"
+                height="38"
+            />
+            <span>
+                <span className="brand__name">Nokoribi</span>
+                <span className="brand__sub">Bot Console</span>
+            </span>
+        </Link>
+    );
+}
+
+type RailProps = {
+    readonly user: AuthedUser;
+    readonly state: HealthState;
+    readonly closeNav: () => void;
+    readonly inert: boolean;
+};
+
+function Rail({ user, state, closeNav, inert }: RailProps) {
+    const online = state.status === "online" ? state.data : undefined;
+
+    return (
+        <aside
+            className="rail"
+            aria-label="主导航"
+            aria-hidden={inert ? true : undefined}
+            inert={inert}
+        >
+            <Brand closeNav={closeNav} />
+
+            <nav className="rail__nav">
+                <NavLink className="rail__link" to="/" end onClick={closeNav}>
+                    <LayoutDashboard
+                        className="rail__icon"
+                        size={18}
+                        strokeWidth={1.8}
+                    />
+                    <span className="rail__label">概览</span>
+                </NavLink>
+            </nav>
+
+            <div className="rail__footer">
+                <div className="rail__status-card">
+                    <div className="rail__status-top">
+                        <span>系统状态</span>
+                        <span>
+                            {online === undefined ? "—" : `v${online.version}`}
+                        </span>
+                    </div>
+                    <div className="rail__status-main">
+                        <span
+                            className={statusDotClass(state)}
+                            aria-hidden="true"
+                        />
+                        {statusMain(state)}
+                    </div>
+                    <div className="rail__status-meta">{statusMeta(state)}</div>
+                </div>
+                <div className="rail__profile">
+                    <img
+                        className="avatar"
+                        src="/fox-mark.svg"
+                        alt=""
+                        width="30"
+                        height="30"
+                    />
+                    <div>
+                        <div className="rail__profile-name">
+                            {user.openidHint}
+                        </div>
+                        <div className="rail__profile-sub">
+                            {user.superUser ? "超级用户" : "已登录"}
+                        </div>
+                    </div>
+                    <ProfileMenu />
+                </div>
+            </div>
+        </aside>
+    );
+}
+
+type TopbarProps = {
+    readonly state: HealthState;
+    readonly label: string;
+    readonly navOpen: boolean;
+    readonly toggleNav: () => void;
+};
+
+function Topbar({ state, label, navOpen, toggleNav }: TopbarProps) {
+    return (
+        <header className="topbar">
+            <div className="topbar__left">
+                <button
+                    className="burger"
+                    type="button"
+                    aria-label="打开导航"
+                    aria-expanded={navOpen}
+                    onClick={toggleNav}
+                >
+                    <Menu size={18} strokeWidth={1.8} />
+                </button>
+                <div className="breadcrumbs">
+                    <span>控制台</span>
+                    <span className="breadcrumbs__sep">/</span>
+                    <strong>{label}</strong>
+                </div>
+            </div>
+
+            <div className="topbar__right">
+                <StatusChip state={state} />
+                <ThemeSwitch />
+            </div>
+        </header>
+    );
 }
 
 export function AppLayout() {
-    const { user, token, roles, logout, revoke } = useAuth();
-    const [revoking, setRevoking] = useState(false);
-    const [actionError, setActionError] = useState<string | null>(null);
+    const { user } = useAuth();
+    const { state, refresh } = useHealth();
+    const location = useLocation();
+    const [navOpen, setNavOpen] = useState(false);
+    const mobile = useMediaQuery("(max-width: 980px)");
 
-    const handleRevoke = useCallback(async () => {
-        setRevoking(true);
-        setActionError(null);
-        try {
-            await revoke();
-        } catch {
-            setActionError("吊销失败，请重试");
-        } finally {
-            setRevoking(false);
+    const closeNav = useCallback(() => {
+        setNavOpen(false);
+    }, []);
+
+    const toggleNav = useCallback(() => {
+        setNavOpen((open) => !open);
+    }, []);
+
+    const outletContext = useMemo<AppOutletContext>(
+        () => ({ healthState: state, refreshHealth: refresh }),
+        [state, refresh]
+    );
+
+    useEffect(() => {
+        if (!navOpen) {
+            return;
         }
-    }, [revoke]);
-
-    const handleRevokeClick = useCallback(() => {
-        void handleRevoke();
-    }, [handleRevoke]);
+        function handleKeyDown(event: KeyboardEvent) {
+            if (event.key === "Escape") {
+                setNavOpen(false);
+            }
+        }
+        globalThis.addEventListener("keydown", handleKeyDown);
+        return () => {
+            globalThis.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [navOpen]);
 
     if (user === null) {
         return null;
     }
 
-    const roleLabel = roles.length === 0 ? "无角色" : roles.join(" · ");
-    const tokenTitle =
-        token === null
-            ? undefined
-            : `Token ${token.hint} · 过期 ${token.expiresAt ?? "永久"}`;
-
     return (
-        <div className="shell">
-            <header className="site-header">
-                <NavLink to="/" className="brand">
-                    <span className="brand__mark" aria-hidden="true" />
-                    <span className="brand__text">
-                        <span className="brand__name">Nokoribi</span>
-                        <span className="brand__sub">残り火 / console</span>
-                    </span>
-                </NavLink>
+        <div className="app" data-nav-open={navOpen ? "true" : "false"}>
+            <div className="scrim" aria-hidden="true" onClick={closeNav} />
 
-                <div className="site-header__side">
-                    <nav className="site-nav" aria-label="主导航">
-                        <NavLink to="/" end className={navLinkClassName}>
-                            概览
-                        </NavLink>
-                        <span className="site-nav__soon">插件 · 规划中</span>
-                        <span className="site-nav__soon">设置 · 规划中</span>
-                    </nav>
+            <Rail
+                user={user}
+                state={state}
+                closeNav={closeNav}
+                inert={mobile && !navOpen}
+            />
 
-                    <div className="account">
-                        <div className="account__identity">
-                            <span
-                                className="account__openid"
-                                title={tokenTitle}
-                            >
-                                {user.openidHint}
-                            </span>
-                            <span className="account__roles">
-                                {user.superUser ? (
-                                    <span
-                                        className="account__super"
-                                        title="跳过所有权限校验"
-                                    >
-                                        super
-                                    </span>
-                                ) : undefined}
-                                {roleLabel}
-                            </span>
-                        </div>
-                        <div className="account__actions">
-                            <button
-                                type="button"
-                                className="text-button"
-                                onClick={logout}
-                            >
-                                退出
-                            </button>
-                            <button
-                                type="button"
-                                className="text-button text-button--muted"
-                                onClick={handleRevokeClick}
-                                disabled={revoking}
-                            >
-                                {revoking ? "吊销中…" : "吊销 Token"}
-                            </button>
-                        </div>
-                        {actionError === null ? undefined : (
-                            <span className="account__error" role="alert">
-                                {actionError}
-                            </span>
-                        )}
+            <div className="workspace">
+                <Topbar
+                    state={state}
+                    label={pageLabel(location.pathname)}
+                    navOpen={navOpen}
+                    toggleNav={toggleNav}
+                />
+                <main className="page">
+                    <div className="page__inner">
+                        <Outlet context={outletContext} />
                     </div>
-                </div>
-            </header>
-
-            <main className="site-main">
-                <Outlet />
-            </main>
-
-            <footer className="site-footer">
-                <span>Nokoribi Bot</span>
-                <span className="site-footer__sep" aria-hidden="true">
-                    /
-                </span>
-                <span>Hono × Vite × React Router</span>
-                <span className="site-footer__mono">control plane</span>
-            </footer>
+                </main>
+            </div>
         </div>
     );
 }
