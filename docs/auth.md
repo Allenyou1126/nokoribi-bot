@@ -312,13 +312,14 @@ requireGroupPermission({
 ### 9.7 中间件顺序
 
 ```ts
+app.use("/api/*", withBot(bot)); // 公开与私有路由都能拿到 bot
 app.route("/api", publicApi); // public, no tokenAuth
 app.use("/api/*", tokenAuth());
-app.use("/api/*", withBot(bot));
 app.route("/api", api); // protected
 ```
 
 - 公开路由先匹配；未匹配的请求经过 `tokenAuth`，再进入私有 `api`。
+- `withBot` 在两类路由之前执行；`tokenAuth` 只覆盖私有 `api`。
 - 修复现状：`oidc()` 与 `withBot` 在 `createApp` 内、路由之后注册，覆盖不到插件路由。
 - 插件路由默认受保护；需要公开的插件 API 注册到 `publicApi`。
 
