@@ -3,13 +3,39 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="theme-color" content="#16120f" />
+        <meta name="theme-color" content="#e8f2f9" />
         <meta
             name="description"
-            content="Nokoribi Bot 的 React Dashboard 占位页面"
+            content="Nokoribi Bot 的控制台：服务状态、用户与角色、运行环境。"
         />
+        <title>Nokoribi · 控制台</title>
+        <script>
+            (() => {
+                const key = "nokoribi.color-scheme.v1";
+                let mode = "auto";
+                try {
+                    mode = globalThis.localStorage.getItem(key) || "auto";
+                } catch {
+                    mode = "auto";
+                }
+                if (!["auto", "light", "dark"].includes(mode)) {
+                    mode = "auto";
+                }
+                const dark =
+                    mode === "dark" ||
+                    (mode === "auto" &&
+                        globalThis.matchMedia(
+                            "(prefers-color-scheme: dark)"
+                        ).matches);
+                document.documentElement.dataset.mantineColorScheme = dark
+                    ? "dark"
+                    : "light";
+                document.documentElement.style.colorScheme = dark
+                    ? "dark"
+                    : "light";
+            })();
+        </script>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <title>Nokoribi · Dashboard</title>
     </head>
     <body>
         <div id="root"></div>

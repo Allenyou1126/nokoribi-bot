@@ -1,0 +1,393 @@
+<doc>
+  <h1 id="eYsA6X98">Nokoribi 控制台 · Cyber Ice 设计说明</h1>
+  <p id="8T8Ubfop">用 <b>Mantine 9.8.3</b> 重建 Nokoribi Dashboard 的左侧菜单控制面板：浅蓝主色、圆角、克制的 Cyber 细节，支持浅色 / 深色 / 跟随系统三态。本文是待确认的设计稿，确认后才进入实现。</p>
+  <alert id="TMfjuB_l" type="note">
+    <p>当前 Dashboard 仍是占位页：深色单主题、顶部导航、只有概览与登录。下面的设计覆盖导航壳、主题系统、概览、登录、404/403 与恢复会话加载态，并附一张按真实数据表设计的用户与角色页（本轮只交付设计，不注册路由）。</p>
+  </alert>
+  <h2 id="YgwV1OMb">为什么做</h2>
+  <p id="VGa0J8gk">现有页面更像一张品牌海报，而不是一个每天要用的控制台：没有左侧导航，主题只有深色，字体与颜色偏暖、偏编辑感。新的方向来自 Bot 拟人角色：浅蓝毛色、深藏青 techwear、橙红耳尖。控制台应当让人一眼认出是这个 Bot，但在长时间值班时依然清楚、安静、可操作。</p>
+  <h2 id="roTlyxlI">目标与非目标</h2>
+  <h3 id="dj46IsAT">目标</h3>
+  <ul id="PhvviuzF" type="check">
+    <li checked="false">左侧导航成为稳定骨架，窄屏折叠为抽屉。</li>
+    <li checked="false">浅色 / 深色 / 跟随系统三态，选择持久化，系统偏好变化实时生效，首屏不闪。</li>
+    <li checked="false">统一的颜色、字体、圆角、间距与组件状态，后续模块直接复用。</li>
+    <li checked="false">保留现有登录、Token 吊销、健康检查与权限逻辑，不改服务端 API。</li>
+  </ul>
+  <h3 id="DKQkkPrp">非目标</h3>
+  <ul id="cLy3sziN">
+    <li>不新增插件、群组、日志或用户管理的服务端接口。</li>
+    <li>不在本轮实现用户与角色、插件、配置页的真实数据接线；它们是后续模块。</li>
+    <li>不做完整 i18n，不引入 Tailwind 或第二套样式系统。</li>
+    <li>不做霓虹赛博、全屏渐变或玻璃拟态堆叠；Cyber 只作为少量细节。</li>
+  </ul>
+  <h2 id="Z9Eoa7Vs">选型：Mantine 9.8.3</h2>
+  <p id="ZJtPHGbg">选择 Mantine 的直接原因是主题三态与表单/导航原语已经内置，不需要自己维护一套颜色方案管理器；同时它是普通 npm 组件库，适合这个 Vite + React Router 的自托管 Dashboard。</p>
+  <table id="S6uhlzEL">
+    <tr>
+      <th>
+        <p>候选</p>
+      </th>
+      <th>
+        <p>结论</p>
+      </th>
+      <th>
+        <p>原因</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>Mantine 9.8.3</p>
+      </td>
+      <td>
+        <p><b>采用</b></p>
+      </td>
+      <td>
+        <p>React 19 兼容；<code>defaultColorScheme=&quot;auto&quot;</code> 与 <code>useMantineColorScheme</code> 直接满足三态；CSS 变量 + <code>createTheme</code> 可做圆角/字体/浅蓝主色；无需 Tailwind。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>shadcn/ui</p>
+      </td>
+      <td>
+        <p>不采用</p>
+      </td>
+      <td>
+        <p>不是 npm 组件库，而是复制进仓库的源码；需要 Tailwind v4 与约 40 个组件的维护。视觉可控性最好，但与本项目现有手写 CSS 叠加成本高。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>Ant Design</p>
+      </td>
+      <td>
+        <p>不采用</p>
+      </td>
+      <td>
+        <p>管理组件成熟，但设计语言强势；改成浅蓝/圆角/Cyber 需要大量覆盖，自动跟随系统也要自己接线。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>MUI</p>
+      </td>
+      <td>
+        <p>不采用</p>
+      </td>
+      <td>
+        <p>体积与 Material 观感都偏重，和这个轻量、自托管的控制台不匹配。</p>
+      </td>
+    </tr>
+  </table>
+  <p id="PTnQQn0D">配套：<code>@mantine/core</code>、<code>@mantine/hooks</code>、<code>@mantine/notifications</code>、<code>lucide-react</code>；字体使用 Fontsource 的 Space Grotesk、Instrument Sans、JetBrains Mono。中文不打包 CJK 字体，回退到 Noto Sans SC / PingFang SC。</p>
+  <h2 id="oWII3wPp">视觉方向：Cyber Ice</h2>
+  <p id="nUjenjlG"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="concept">Cyber Ice · 双主题</ref></p>
+  <ul id="v75WieBN">
+    <li><b>产品：</b>管理员查看 Bot 是否在线、运行多久、下一步该进哪个模块。</li>
+    <li><b>性格：</b>冷静、精确、有一点角色感，不喧闹。</li>
+    <li><b>世界：</b>冰蓝毛色、深藏青 techwear、橙红耳尖；材料是冷光面板与细网格。</li>
+    <li><b>时刻：</b>概览顶部的服务脉冲卡，是唯一集中使用浅蓝辉光与网格的地方。</li>
+    <li><b>签名：</b>狐狸耳徽标、细网格与柔和辉光；不把编号或英文小标签当装饰。</li>
+  </ul>
+  <p id="VnOA3fAZ">产品界面不出现章节编号；小字只保留真实元数据（版本、时间、Token hint、错误）。角色词典、静态权限说明这类会过时的内容不放进页面，由接口或文档维护。</p>
+  <h3 id="U8I1rWNg">颜色</h3>
+  <table id="xwNfFdOD">
+    <tr>
+      <th>
+        <p>Token</p>
+      </th>
+      <th>
+        <p>浅色</p>
+      </th>
+      <th>
+        <p>深色</p>
+      </th>
+      <th>
+        <p>用途</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>bg</code></p>
+      </td>
+      <td>
+        <p>#e8f2f9</p>
+      </td>
+      <td>
+        <p>#050c15</p>
+      </td>
+      <td>
+        <p>画布 / 页面最底层</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>app</code></p>
+      </td>
+      <td>
+        <p>#f3f9fd</p>
+      </td>
+      <td>
+        <p>#091522</p>
+      </td>
+      <td>
+        <p>工作区面板</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>surface</code></p>
+      </td>
+      <td>
+        <p>#ffffff</p>
+      </td>
+      <td>
+        <p>#0f1d2c</p>
+      </td>
+      <td>
+        <p>卡片、浮层</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>text</code></p>
+      </td>
+      <td>
+        <p>#0f1f2e</p>
+      </td>
+      <td>
+        <p>#e8f4fc</p>
+      </td>
+      <td>
+        <p>标题与正文</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>text-secondary</code></p>
+      </td>
+      <td>
+        <p>#4b6478</p>
+      </td>
+      <td>
+        <p>#a8c1d4</p>
+      </td>
+      <td>
+        <p>说明</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>text-muted</code></p>
+      </td>
+      <td>
+        <p>#5a7082</p>
+      </td>
+      <td>
+        <p>#7e98ac</p>
+      </td>
+      <td>
+        <p>元数据 / 标签</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>primary</code></p>
+      </td>
+      <td>
+        <p>#5fc8f2</p>
+      </td>
+      <td>
+        <p>#5bc8f5</p>
+      </td>
+      <td>
+        <p>主按钮、在线、激活态</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>primary-strong</code></p>
+      </td>
+      <td>
+        <p>#0b6e99</p>
+      </td>
+      <td>
+        <p>#8fe0ff</p>
+      </td>
+      <td>
+        <p>浅蓝底上的文字 / 图标</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>accent</code></p>
+      </td>
+      <td>
+        <p>#ff7a59</p>
+      </td>
+      <td>
+        <p>#ff8a6b</p>
+      </td>
+      <td>
+        <p>耳尖、LIVE、少量警示</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>success</code></p>
+      </td>
+      <td>
+        <p>#0c7a56</p>
+      </td>
+      <td>
+        <p>#5cd6a0</p>
+      </td>
+      <td>
+        <p>在线 / 成功</p>
+      </td>
+    </tr>
+  </table>
+  <p id="TEV9ky6z">正文、次级、元数据的对比度分别为 <b>16.72 / 6.19 / 5.15</b>（浅色）与 <b>15.24 / 9.12 / 5.66</b>（深色），均过 WCAG AA。浅色主按钮用深藏青文字，避免浅蓝底上的白字对比不足。</p>
+  <p id="gticpQ-z"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="system">颜色 Token 板</ref></p>
+  <h3 id="6OIfgHKI">字体、圆角、动效</h3>
+  <ul id="sLrxkYVY">
+    <li>标题与品牌：Space Grotesk 600；正文：Instrument Sans 13px / 1.65；数字与元数据：JetBrains Mono；中文回退 Noto Sans SC。</li>
+    <li>圆角分层：输入与按钮 8–10px，导航项 12px，卡片 18px，侧栏/工作区/登录卡 24px；胶囊只给状态与徽标。</li>
+    <li>间距 4px 网格；页面内边距 20–28px；卡片内 16–22px。</li>
+    <li>一条曲线 <code>cubic-bezier(.22,1,.36,1)</code>，140 / 200 / 320ms；只过渡颜色、背景、边框、透明度与 transform。</li>
+  </ul>
+  <h2 id="pEMoEPgO">布局与导航</h2>
+  <p id="fMXl-P3p">App 外框四周留 14px，左侧 252px 侧栏与工作区都是独立圆角面板，不贴边。工作区顶部 64px 顶栏放面包屑、API 状态胶囊、三态主题开关；账户与系统脉冲放在侧栏底部。</p>
+  <p id="bvKRD6QA">侧栏底部账户卡是账户菜单入口：退出登录立即生效；吊销 Token 是危险操作，弹 Mantine Modal 二次确认，失败在菜单/Toast 显示，成功清除本地 Token 并回到登录页。资料只显示 openidHint 与超级用户状态；不虚构显示名，头像用狐狸徽标或 openidHint 派生的中性缩写。</p>
+  <ul id="xbkbc2VN">
+    <li>导航只保留当前已上线且可访问的入口：概览、用户与角色；插件、配置与日志在实现前不出现，也不用 <code>SOON</code> 占位。直接访问受限路由时提示权限不足并返回概览。</li>
+    <li>≥980px：完整侧栏；&lt;980px：侧栏变成左侧抽屉，顶栏出现汉堡按钮，点遮罩或 Esc 关闭。</li>
+    <li>页面内容最大 1180px；概览为“服务脉冲 + 系统信息”两列，下面接当前会话；窄屏全部堆叠。</li>
+  </ul>
+  <p id="SzJyM_p0"><ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="screens">登录、用户与角色</ref> · <ref artboard="control-panel-redesign" to="JPgS6xNvdKPSHX2krM9AZ" group="responsive">平板抽屉</ref></p>
+  <h2 id="BDKA_NN7">主题实现</h2>
+  <p id="ghDy3kTv">三层：系统偏好 / 本地存储决定模式，模式计算出 <code>light | dark</code>，再由语义 CSS 变量驱动侧栏、工作区与 Mantine 组件。</p>
+  <mermaid id="Yn953G2q">flowchart LR
+  A[&quot;系统偏好&quot;] --&gt; B[&quot;模式 auto / light / dark&quot;]
+  C[&quot;localStorage&quot;] --&gt; B
+  B --&gt; D[&quot;计算 light 或 dark&quot;]
+  D --&gt; E[&quot;语义 CSS 变量&quot;]
+  E --&gt; F[&quot;侧栏 / 工作区 / 组件&quot;]</mermaid>
+  <p id="JL-j_MNt">Provider 使用 <code>defaultColorScheme=&quot;auto&quot;</code>，通过自定义 <code>localStorageColorSchemeManager</code> 把选择存到 <code>nokoribi.color-scheme.v1</code>。<code>index.html</code> 在 CSS 前放一段同 key 的启动脚本，先给 <code>&lt;html&gt;</code> 写入 <code>data-mantine-color-scheme</code> 与 <code>color-scheme</code>，避免首屏闪白/闪黑。</p>
+  <codeblock id="vB9sN-5g" lang="ts">
+const manager = localStorageColorSchemeManager({
+  key: &quot;nokoribi.color-scheme.v1&quot;,
+});
+
+&lt;MantineProvider
+  defaultColorScheme=&quot;auto&quot;
+  colorSchemeManager={manager}
+  theme={theme}
+  cssVariablesResolver={resolver}
+&gt;
+  &lt;App /&gt;
+&lt;/MantineProvider&gt;
+</codeblock>
+  <ul id="Ot5-MjmP">
+    <li>顶栏三段开关用 <code>useMantineColorScheme</code> 设置 <code>auto | light | dark</code>，用 <code>useComputedColorScheme</code> 决定当前图标与 aria 状态。</li>
+    <li><code>auto</code> 监听 <code>prefers-color-scheme</code> 变化；切换时给 <code>meta[name=theme-color]</code> 更新对应颜色。</li>
+    <li>主题切换只换 CSS 变量，不重挂路由；默认 200ms 过渡，尊重 <code>prefers-reduced-motion</code>。</li>
+    <li>侧栏是主题内的面板，不写死深色；浅色模式白色、深色模式深藏青，保持同一套 token。</li>
+  </ul>
+  <h2 id="eUViNQ30">页面</h2>
+  <h3 id="Cox-iABk">概览</h3>
+  <p id="DK9nlCai">使用现有 <code>/api/health</code> 与会话数据：状态、版本、运行时长、SQLite 延迟、检查时间、Token hint。Token 的吊销入口在侧栏账户菜单，不在概览正文。服务脉冲卡是唯一的“发光”区域；下面显示当前会话（用户、Token、过期），不展示内部角色名，也不列规划中的模块。加载中显示骨架/脉冲，离线显示红色状态胶囊与重试，不伪造数据。</p>
+  <h3 id="oE2OuxYM">登录</h3>
+  <p id="hKDHTgp2">保留现有 Token 登录流程：私聊 <code>/token</code> 获取、显示/隐藏、错误提示、redirect、首个用户超级用户。左侧用狐狸徽标（<code>fox-mark.svg</code>）做大幅水印的暗色品牌面，右侧圆角表单卡，登录前也能切换主题。页面只保留 API 在线、Token 安全提示等真实信息，删除编号、英文 kicker 与版本文案。你提供的人设图只作为配色/角色参考，不直接作为页面素材；实现时把徽标复制到 <code>apps/dashboard/public/fox-mark.svg</code>，不依赖 Artideck 目录。</p>
+  <h3 id="2X5C-rU2">用户与角色</h3>
+  <p id="CNpAQyyX">统计卡、搜索/筛选、用户表、角色胶囊与行操作。角色名从 <code>/api/auth/roles</code> 读取，不在前端硬编码角色词典或静态权限说明；导航不展示插件与配置；表格里的角色列只对该管理页有权限的用户可见。用户数、角色数以接口返回为准。</p>
+  <h3 id="BNgyeYtB">404、403 与恢复会话</h3>
+  <p id="ekzqrjhZ">404 在 AppLayout 内，用 page header + panel：标题“页面不存在”，一个主按钮回到概览。403 用同一模板：标题“权限不足”，说明后返回概览。恢复会话与登录加载态是全屏冰蓝/深藏青背景 + 狐狸徽标 + 状态点 + “正在恢复会话…”，不允许无样式白屏。三者都迁移到新 token。</p>
+  <h2 id="CmQmCK8-">实施计划</h2>
+  <steps id="O9GBf6rb">
+    <step id="s_heciagxu" title="依赖与主题">
+      <p>安装 Mantine 9.8.3、lucide-react 与三套 Fontsource 字体；移除不再使用的 Fraunces。加 MantineProvider、主题对象、色彩管理器与启动脚本。</p>
+    </step>
+    <step id="s_kl03o9up" title="样式与外壳">
+      <p>用 tokens.css / shell.css / mantine.css 替换现有 global.css；实现圆角浮动侧栏、工作区、顶栏、三态主题开关、账户卡与响应式抽屉。</p>
+    </step>
+    <step id="s_0266zvb3" title="概览与登录">
+      <p>用现有 useHealth 与 AuthProvider 重写概览和登录；补齐加载、离线、错误与禁用态；保持 Token 登录、吊销与 401 行为不变。</p>
+    </step>
+    <step id="s_5n30ka0x" title="权限与验证">
+      <p>导航按权限/上线状态过滤；未上线路由不注册。运行 typecheck、lint、build:dashboard，在 1280 / 834 / 390 宽度下检查主题切换、抽屉、对比度与无裁切，最后提交。</p>
+    </step>
+  </steps>
+  <p id="1iFPuYyh"><b>本轮范围：</b>导航壳、主题系统、概览、登录、响应式抽屉、404/403 与恢复会话加载态。用户与角色页设计已给出，但本轮不注册路由；插件、配置与日志尚未设计，导航不展示。侧栏只渲染当前可访问且已上线的入口。</p>
+  <h2 id="quzJymb2">验收标准</h2>
+  <ul id="EogqmDFL" type="check">
+    <li checked="false">默认 auto；切到浅色/深色后刷新仍保持；系统偏好变化时 auto 实时更新；首屏不闪。</li>
+    <li checked="false">1280、834、390 三个宽度无文字裁切、无横向溢出；用户与角色等下一批模块的表格滚动另列验收。</li>
+    <li checked="false">侧栏当前项、键盘焦点、按钮禁用/加载、输入错误态均可见；对比度达到 AA。</li>
+    <li checked="false">产品界面不出现章节编号或纯占位文案；小字只用于真实元数据（版本、时间、Token hint、错误）。</li>
+    <li checked="false">导航只显示当前用户可访问且已上线的模块；无权限/未上线路由返回权限不足或 404 状态页，再回概览。</li>
+    <li checked="false">登录、退出、吊销 Token、401 清 Token 与健康检查行为与现在一致；吊销 Token 从账户菜单发起并二次确认。</li>
+    <li checked="false">404、403、恢复会话加载态使用新 token，不出现无样式白屏。</li>
+    <li checked="false">pnpm typecheck、pnpm lint、pnpm build:dashboard 全部通过。</li>
+  </ul>
+  <h2 id="Q677dg1U">风险与取舍</h2>
+  <table id="XQbojV2x">
+    <tr>
+      <th>
+        <p>风险</p>
+      </th>
+      <th>
+        <p>处理</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>Mantine 的自带 CSS 变量与自定义 token 重叠</p>
+      </td>
+      <td>
+        <p>只保留一套 <code>--color-*</code> 源；在 <code>cssVariablesResolver</code> 里映射 Mantine 需要的键，不在组件里写死颜色。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>首屏主题闪烁</p>
+      </td>
+      <td>
+        <p>index.html 内联启动脚本，先于 CSS 设置 <code>data-mantine-color-scheme</code>。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>CJK 字体回退不一致</p>
+      </td>
+      <td>
+        <p>不打包 CJK；标题/正文用 Noto Sans SC / PingFang 回退，Linux 与 Windows 各截一张图确认。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>圆角浮动外壳与 Mantine AppShell 的固定定位冲突</p>
+      </td>
+      <td>
+        <p>外壳用自定义 CSS grid；Mantine 负责按钮、输入、菜单、通知等组件，不强行套 AppShell。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>用户与角色页被误认为本轮已接线</p>
+      </td>
+      <td>
+        <p>用户与角色页按真实页面设计但本轮不注册路由；导航按权限/上线状态过滤；403 返回概览；不做 SOON 占位。</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="bfcQO8uW">需要你确认</h2>
+  <ol id="DGXP1466">
+    <li><b>方向：</b>Cyber Ice（浅蓝主色、圆角、轻 Cyber、狐狸角色配色）。</li>
+    <li><b>选型：</b>Mantine 9.8.3 + 自定义主题与浮动外壳，而不是 shadcn/ui / Ant Design。</li>
+    <li><b>范围：</b>本轮做导航壳 + 主题 + 概览 + 登录 + 响应式 + 404/403/恢复态；用户与角色等模块只出设计，下一批实现。</li>
+  </ol>
+  <p id="RKHfCkee">确认后我从 <code>apps/dashboard</code> 开始实现；未确认前不写产品代码。</p>
+</doc>
+

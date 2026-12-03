@@ -1,0 +1,141 @@
+/* Cyber Ice — semantic tokens
+   Light is the default; dark is selected by Mantine's
+   [data-mantine-color-scheme="dark"] attribute.
+   The palette is pulled from the Bot character: ice-blue fur, deep navy
+   techwear and a coral-orange ear/tail accent. */
+
+:root,
+[data-mantine-color-scheme="light"] {
+    color-scheme: light;
+
+    --color-bg: #e8f2f9;
+    --color-app: #f3f9fd;
+    --color-surface: #ffffff;
+    --color-surface-raised: #f4faff;
+    --color-surface-sunken: #e4eff7;
+    --color-text: #0f1f2e;
+    --color-text-secondary: #4b6478;
+    --color-text-muted: #5a7082;
+    --color-border: rgb(15 31 46 / 9%);
+    --color-border-strong: rgb(15 31 46 / 16%);
+
+    --color-primary: #5fc8f2;
+    --color-primary-strong: #0b6e99;
+    --color-primary-hover: #8ddcf8;
+    --color-primary-soft: #e1f5fe;
+    --color-on-primary: #06131e;
+    --color-accent: #ff7a59;
+    --color-accent-strong: #c94a2a;
+    --color-accent-soft: #ffede7;
+    --color-success: #0c7a56;
+    --color-success-soft: #e0f7ee;
+    --color-warning: #9a5a00;
+    --color-warning-soft: #fff2dd;
+    --color-danger: #c63a3a;
+    --color-danger-soft: #fde8e8;
+    --color-focus: #1b9cd6;
+
+    --color-rail-bg: #ffffff;
+    --color-rail-raised: #f2f9fe;
+    --color-rail-text: #123246;
+    --color-rail-text-secondary: #4e6a80;
+    --color-rail-text-muted: #5a7387;
+    --color-rail-border: rgb(15 31 46 / 8%);
+    --color-rail-active: #e1f5fe;
+    --color-rail-active-text: #0b6e99;
+    --color-rail-accent: #1b9cd6;
+
+    --shadow-sm: 0 2px 8px rgb(15 60 90 / 5%);
+    --shadow-md: 0 10px 30px rgb(15 60 90 / 8%);
+    --shadow-lg: 0 24px 60px rgb(15 60 90 / 14%);
+    --glow-primary:
+        0 0 0 1px rgb(95 200 242 / 22%),
+        0 0 34px rgb(95 200 242 / 18%);
+    --scrim: rgb(6 19 30 / 35%);
+    --grid-line: rgb(15 118 168 / 5.5%);
+}
+
+[data-mantine-color-scheme="dark"] {
+    color-scheme: dark;
+
+    --color-bg: #050c15;
+    --color-app: #091522;
+    --color-surface: #0f1d2c;
+    --color-surface-raised: #142638;
+    --color-surface-sunken: #07111c;
+    --color-text: #e8f4fc;
+    --color-text-secondary: #a8c1d4;
+    --color-text-muted: #7e98ac;
+    --color-border: rgb(232 244 252 / 8%);
+    --color-border-strong: rgb(232 244 252 / 16%);
+
+    --color-primary: #5bc8f5;
+    --color-primary-strong: #8fe0ff;
+    --color-primary-hover: #84dcff;
+    --color-primary-soft: #102a3c;
+    --color-on-primary: #06121c;
+    --color-accent: #ff8a6b;
+    --color-accent-strong: #ff8a6b;
+    --color-accent-soft: #2a1a18;
+    --color-success: #5cd6a0;
+    --color-success-soft: #0d2a22;
+    --color-warning: #f2b45c;
+    --color-warning-soft: #2a2114;
+    --color-danger: #ff6b6b;
+    --color-danger-soft: #2b1618;
+    --color-focus: #5bc8f5;
+
+    --color-rail-bg: #0b1724;
+    --color-rail-raised: #112236;
+    --color-rail-text: #e8f4fc;
+    --color-rail-text-secondary: #a8c1d4;
+    --color-rail-text-muted: #7e98ac;
+    --color-rail-border: rgb(91 200 245 / 14%);
+    --color-rail-active: rgb(91 200 245 / 14%);
+    --color-rail-active-text: #9fe6ff;
+    --color-rail-accent: #5bc8f5;
+
+    --shadow-sm: 0 2px 8px rgb(0 0 0 / 22%);
+    --shadow-md: 0 10px 30px rgb(0 0 0 / 32%);
+    --shadow-lg: 0 24px 60px rgb(0 0 0 / 50%);
+    --glow-primary:
+        0 0 0 1px rgb(91 200 245 / 22%),
+        0 0 40px rgb(91 200 245 / 16%);
+    --scrim: rgb(0 0 0 / 55%);
+    --grid-line: rgb(91 200 245 / 4.5%);
+}
+
+:root {
+    --font-display:
+        "Space Grotesk Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+        sans-serif;
+    --font-sans:
+        "Instrument Sans Variable", "Noto Sans SC", "PingFang SC", "Noto Sans CJK SC",
+        "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono:
+        "JetBrains Mono Variable", "Noto Sans SC", ui-monospace, "SFMono-Regular",
+        monospace;
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --radius-xl: 24px;
+    --radius-pill: 999px;
+
+    --rail-width: 252px;
+    --frame-pad: 14px;
+    --frame-gap: 14px;
+    --topbar-height: 64px;
+    --page-max: 1180px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+}
