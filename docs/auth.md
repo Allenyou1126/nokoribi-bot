@@ -64,6 +64,7 @@ QQ 用户 (app_id + openid)
 | `qq_app_id` | `text` not null | 机器人 AppID |
 | `openid` | `text` not null | 私聊 `user_openid` |
 | `source` | `text` not null default `'c2c'` | 预留 `group` / `union` |
+| `super_user` | `integer` not null default `0` | `1` 表示跳过所有权限校验 |
 | `created_at` | `text` not null | ISO 时间 |
 | `updated_at` | `text` not null | ISO 时间 |
 
@@ -119,6 +120,7 @@ QQ 用户 (app_id + openid)
 3. 一个用户可有多个 Role。
 4. 系统中至少保留一个 `admin`；管理 API 拒绝移除最后一个 admin。
 5. 数据库只存 Token 哈希；日志不出现明文 Token。
+6. `super_user = 1` 只绕过授权检查，不绕过 `tokenAuth`；用户仍必须持有有效 Token。
 
 ## 6. Token 生命周期
 
@@ -175,6 +177,7 @@ QQ 用户 (app_id + openid)
   3. 两步在同一事务中完成，失败回滚 marker。
 - 并发时只有一个请求能插入 marker，另一个不会获得 admin。
 - 第一个登录的用户成为 Admin；之后登录的用户不会自动获得 admin。
+- 首个 Admin 不会自动成为 super user；Admin 可通过管理 API 授予。
 - 管理 API 拒绝移除最后一个 admin，避免锁死。
 - 运维注意：任何持有有效 Token 的 QQ 用户都可能成为“首个登录者”；部署后应由所有者先登录。需要更强引导时，后续可增加配置白名单。
 - `GET /api/auth/me` 只读，不触发引导；Dashboard 启动时也调用 `POST /api/auth/login`，幂等完成引导。
@@ -258,6 +261,7 @@ api.get("/groups/:groupOpenId/settings",
 - 只认 Bearer，不认 query/cookie。
 - 401 与 403 分离：`tokenAuth` 只负责 401；403 由 `requireRole` / `requireGroupPermission` 产生。
 - 如果 `requireRole` / `requireGroupPermission` 发现 `c.var.auth` 不存在，返回 401 并记录“tokenAuth missing”警告，避免误以为已认证。
+- `auth.user.superUser` 为 `true` 时，后续的角色与群权限守卫直接放行；`tokenAuth` 仍然必须通过。
 
 ### 9.3 requireRole
 
@@ -268,6 +272,7 @@ requireAllRoles("admin", "auditor"); // 可选
 ```
 
 - 必须放在 `tokenAuth()` 之后；读取 `c.var.auth.user.roles`；满足则 `next()`，否则 403。
+- `auth.user.superUser` 为 `true` 时直接 `next()`，不再检查角色。
 - 角色实时查库；授权/撤权在下一个请求生效。
 - 全局 `admin` 不自动绕过群权限；需要时组合：
 
@@ -293,6 +298,7 @@ requireGroupPermission({
 ```
 
 - 必须放在 `tokenAuth()` 之后；读取 `c.var.auth.user.openid`（按实测作为 member_openid）。
+- `auth.user.superUser` 为 `true` 时直接 `next()`，不解析群 ID、不查询群成员。
 - 等级：`Member 0 < Admin 1 < Owner 2`。
 - `min` 默认“至少”语义：`Admin` 允许 Admin 与 Owner；`mode: "exact"` 可选精确匹配。
 - `source` 支持三种变体：
@@ -359,10 +365,12 @@ api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
 | `DELETE` | `/api/auth/token` | `tokenAuth` | 吊销当前 Token |
 | `GET` | `/api/auth/users` | `tokenAuth` + `admin` | 用户列表（脱敏 openid、角色、Token hint） |
 | `PUT` | `/api/auth/users/:id/roles` | `tokenAuth` + `admin` | 替换用户角色数组 |
+| `PUT` | `/api/auth/users/:id/super-user` | `tokenAuth` + `admin` | 设置/取消 `superUser` |
 | `GET` | `/api/auth/roles` | `tokenAuth` + `admin` | 已有角色去重列表（可选） |
 
 - 管理 API 用 `tokenAuth()` + `requireRole("admin")` 保护。
 - `PUT` body：`{ roles: string[] }`；校验格式；替换差异；记录 `granted_by` / `granted_at`。
+- `PUT /super-user` body：`{ superUser: boolean }`；返回包含 `superUser` 的用户摘要。
 - 拒绝移除最后一个 admin：返回 409 `cannot_remove_last_admin`。
 - 返回脱敏 openid（`openidHint`），不返回 Token 或 hash。
 - 角色名允许任意小写字符串；`admin` 保留；前端可提示已有角色。
@@ -412,6 +420,10 @@ api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
 | 管理 API 授权 | 非 admin 403；admin 可授予/撤销 |
 | 最后一个 admin | 拒绝移除 |
 | `requireRole` | 有角色通过；无角色 403 |
+| `superUser = true` 的 `requireRole` | 无角色也通过 |
+| `superUser = true` 的 `requireGroupPermission` | 不解析群 ID/不查群成员也通过 |
+| `superUser` 撤销后 | 恢复角色/群权限检查 |
+| `PUT /super-user` 非 admin | 403 |
 | 群权限 path/query/body | 正确解析；缺失 400；不足 403 |
 | 群权限等级 | Member/Admin/Owner 按 min 判断 |
 | QQ API 失败 | 403 fail closed |

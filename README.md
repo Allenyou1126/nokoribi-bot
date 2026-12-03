@@ -361,10 +361,14 @@ GET /api/health
 | `GET` | `/api/auth/users` | 列出用户与角色（需 `admin`） |
 | `GET` | `/api/auth/users/:id` | 用户详情（需 `admin`） |
 | `PUT` | `/api/auth/users/:id/roles` | 替换角色数组（需 `admin`） |
+| `PUT` | `/api/auth/users/:id/super-user` | 设置/取消 super user（需 `admin`） |
 | `GET` | `/api/auth/roles` | 已有角色去重列表（需 `admin`） |
 
 - 401 表示没有、无效或已过期的 Token；403 表示 Token 有效但角色/群权限不足。
 - 首个登录用户自动获得 `admin`；管理 API 拒绝移除最后一个 admin。
+- 用户对象包含 `superUser` 字段；为 `true` 时跳过所有 Role 与群权限校验，但仍
+  必须持有有效 Token。首个 Admin 不会自动成为 super user，可通过
+  `PUT /api/auth/users/:id/super-user` 授予。
 - Dashboard 在 `/login` 输入 Token，校验成功后保存到 `localStorage`；收到 401
   会清除本地 Token 并回到登录页。
 
@@ -394,6 +398,8 @@ api.get(
 
 - `tokenAuth()` 成功后通过 `c.get("openId")` 与 `c.get("auth")` 读取当前用户。
 - `requireRole(...)` 默认 ANY；`requireAllRoles(...)` 要求全部角色。
+- `superUser` 为 `true` 时，`requireRole`、`requireAllRoles` 与
+  `requireGroupPermission` 直接放行；`tokenAuth()` 仍然必需。
 - `requireGroupPermission` 的群 ID 支持 path / query / body 三种来源；群成员
   查询失败或机器人不在群时 fail closed。
 - 未加 `tokenAuth()` 的路由默认公开；敏感路由务必显式加守卫。
