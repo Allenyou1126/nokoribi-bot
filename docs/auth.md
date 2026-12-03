@@ -222,15 +222,23 @@ QQ 用户 (app_id + openid)
 
 ## 9. API 鉴权
 
-### 9.1 tokenAuth
+### 9.1 公开 API 与私有 API
 
-- 挂载在父 app：`app.use("/api/*", tokenAuth())`，位于 `app.route("/api", api)` 之前，覆盖核心与插件路由。
-- 公开路径：`/api/health`，在中间件前注册或显式跳过。
+- 使用两个 Hono 实例：`publicApi` 与 `api`。公开路由只注册在 `publicApi`，私有路由注册在 `api`。
+- `publicApi` 在 `tokenAuth` 之前挂载，`api` 在 `tokenAuth` 之后挂载；公开路由不需要 Token，也不会被 `tokenAuth` 拦截。
+- 插件上下文同时提供 `api` 与 `publicApi`。默认用 `api`；只有确实不需要 Token 的路由才注册到 `publicApi`，否则默认受保护。
+- 典型公开路由：健康检查、第三方回调/webhook、公开只读数据。公开不等于可以暴露敏感数据；仍需输入校验、限流与审计。
+- 如果两个 router 注册了同一路径，`publicApi` 先匹配；不要重复注册。
+
+### 9.2 tokenAuth
+
+- 只作用于私有 `api`：`app.use("/api/*", tokenAuth())`，位于 `app.route("/api", api)` 之前，覆盖核心与插件路由。
+- `/api/health` 注册在 `publicApi`，不经过 `tokenAuth`。
 - 解析 `Authorization: Bearer`；缺失、格式错误、未知、过期均返回 401 JSON + `WWW-Authenticate: Bearer`。
 - 成功设置 `c.var.auth = { user, roles, token }`。
 - 401 与 403 分离：401 表示未认证或凭据无效；403 表示认证成功但权限不足。
 
-### 9.2 requireRole
+### 9.3 requireRole
 
 ```ts
 requireRole("admin");
@@ -246,7 +254,7 @@ requireAllRoles("admin", "auditor"); // 可选
 requireAny(requireRole("admin"), requireGroupPermission({ ... }));
 ```
 
-### 9.3 requireGroupPermission
+### 9.4 requireGroupPermission
 
 ```ts
 export enum GroupPermission {
@@ -272,7 +280,7 @@ requireGroupPermission({
 - QQ API 失败、机器人不在群、平台权限不足：403 fail closed，并记录原因。
 - 群 ID 使用 `group_openid`；当前没有“群号 → group_openid”的查询接口。
 
-### 9.4 群成员身份解析
+### 9.5 群成员身份解析
 
 - Token 用户来自私聊 `user_openid`；`getGroupMemberInfo` 需要 `member_openid`。
 - 先按实测：同一 QQ 号分别私聊与群聊发消息，比较 SDK 的 `sender.user_openid`（私聊 `user_openid` / 群聊 `member_openid`）与 `union_openid`。
@@ -293,7 +301,7 @@ requireGroupPermission({
 - 没有映射时群权限守卫 fail closed。
 - 必要时增加群内 `/bindgroup <code>` 流程。
 
-### 9.5 缓存与失败
+### 9.6 缓存与失败
 
 - 内存缓存 key `(group_openid, member_openid)` → `{ permission, expiresAt }`。
 - TTL 60 秒；single-flight 合并并发查询。
@@ -301,22 +309,24 @@ requireGroupPermission({
 - 查询失败不缓存为成功；fail closed。
 - 单实例内存缓存；多实例需要 Redis/DB 共享，暂不在范围内。
 
-### 9.6 中间件顺序
+### 9.7 中间件顺序
 
 ```ts
-app.get("/api/health", healthHandler); // public
+app.route("/api", publicApi); // public, no tokenAuth
 app.use("/api/*", tokenAuth());
 app.use("/api/*", withBot(bot));
-app.route("/api", api);
+app.route("/api", api); // protected
 ```
 
+- 公开路由先匹配；未匹配的请求经过 `tokenAuth`，再进入私有 `api`。
 - 修复现状：`oidc()` 与 `withBot` 在 `createApp` 内、路由之后注册，覆盖不到插件路由。
-- 插件路由默认受保护；需要公开的插件 API 必须显式在 tokenAuth 前挂载或加入白名单。
+- 插件路由默认受保护；需要公开的插件 API 注册到 `publicApi`。
 
 ## 10. 角色管理 API
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
+| `GET` | `/api/health` | 公开 | 健康检查 |
 | `POST` | `/api/auth/login` | Bearer | 校验 Token；首个登录引导 Admin；返回 user/token |
 | `GET` | `/api/auth/me` | Bearer | 当前用户、角色、Token 元信息 |
 | `DELETE` | `/api/auth/token` | Bearer | 吊销当前 Token |
@@ -356,6 +366,7 @@ app.route("/api", api);
 - QQ 群成员 API 需要机器人在群，且可能有白名单/权限要求；不可用时 403。
 - CORS：Dashboard 同源；外部客户端用 Bearer 做服务端调用，不需要浏览器 CORS。未来跨域浏览器调用时单独加 CORS。
 - CSRF：不使用 cookie 认证，Bearer 不会被浏览器自动附带；风险低。
+- 公开 API 不经过 `tokenAuth`：不要在其中返回敏感数据；必要时加限流、签名或 IP 白名单。
 
 ## 13. 验证计划
 
@@ -378,6 +389,7 @@ app.route("/api", api);
 | 群权限等级 | Member/Admin/Owner 按 min 判断 |
 | QQ API 失败 | 403 fail closed |
 | `/api/health` | 无 Token 200 |
+| 插件 `publicApi` 路由 | 无 Token 200 |
 | 其他 `/api/*` | 无 Token 401 |
 | OIDC 清理 | 无 `@hono/oidc-auth` / `oidc` 配置；旧路由 404 |
 | 构建 | `pnpm typecheck` / `pnpm lint` / `pnpm build` 通过 |
@@ -387,7 +399,7 @@ app.route("/api", api);
 
 ## 14. 实施顺序
 
-1. **基础认证**：auth 表迁移、Token 服务与命令、tokenAuth、移除 OIDC、修中间件顺序。
+1. **基础认证**：auth 表迁移、Token 服务与命令、拆分 `publicApi`/`api`、tokenAuth、移除 OIDC、修中间件顺序。
 2. **角色与登录**：首个 Admin 引导、角色管理 API、Dashboard `/login` 与 AuthContext。
 3. **群权限**：`GroupPermission` 枚举、`requireGroupPermission` 的 path/query/body 变体、缓存、fail closed。
 4. **Dashboard 角色感知**：按 roles 隐藏管理入口；用户/角色管理页（可选）。
