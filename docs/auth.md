@@ -1,8 +1,10 @@
 # 认证与授权设计：Token-only
 
-> 状态：设计稿，未实现
+> 状态：已实现（2026-12-03）
 >
 > 范围：移除 OIDC；QQ 私聊签发 Token；Dashboard 输入 Token 登录；API 使用 Bearer；用户 Role 与群权限两种守卫。
+>
+> 实现位置：`apps/server/src/libs/auth/`、`apps/dashboard/src/auth/`。
 
 ## 1. 目标
 
