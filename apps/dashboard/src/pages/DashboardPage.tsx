@@ -5,18 +5,18 @@ import { formatTime, formatUptime } from "@/lib/format";
 const plannedModules = [
     {
         index: "01",
-        title: "登录与鉴权",
-        description: "为控制台增加访问控制，保护机器人配置与敏感操作。",
-    },
-    {
-        index: "02",
         title: "插件管理",
         description: "查看运行中的插件与命令，并按群启用或停用。",
     },
     {
-        index: "03",
+        index: "02",
         title: "配置与日志",
         description: "在线编辑配置、检索运行日志，了解机器人的实时状态。",
+    },
+    {
+        index: "03",
+        title: "用户与角色",
+        description: "通过管理 API 分配角色，管理控制台与 API 的访问权限。",
     },
 ] as const;
 

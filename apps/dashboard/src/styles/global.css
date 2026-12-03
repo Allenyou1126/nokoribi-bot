@@ -617,6 +617,262 @@ button {
     margin-top: 2rem;
 }
 
+.site-header__side {
+    display: flex;
+    align-items: center;
+    gap: 1.6rem;
+}
+
+.account {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9rem;
+    padding-left: 1.2rem;
+    border-left: 1px solid var(--line);
+}
+
+.account__identity {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.account__openid {
+    overflow: hidden;
+    color: var(--paper-100);
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account__roles {
+    max-width: 12rem;
+    overflow: hidden;
+    color: var(--paper-500);
+    font-family: var(--mono);
+    font-size: 0.55rem;
+    letter-spacing: 0.12em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.account__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    align-items: flex-start;
+}
+
+.account__error {
+    flex-basis: 100%;
+    color: var(--ember-400);
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.04em;
+}
+
+.text-button--muted {
+    color: var(--paper-500);
+}
+
+.text-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.login {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    min-height: 100vh;
+    padding: var(--page-pad);
+    place-items: center;
+}
+
+.login__panel {
+    position: relative;
+    width: min(100%, 34rem);
+    padding: clamp(1.6rem, 4vw, 3rem);
+    background: linear-gradient(
+        160deg,
+        rgb(240 231 217 / 5%),
+        rgb(240 231 217 / 1.5%)
+    );
+    border: 1px solid var(--line);
+    box-shadow: 0 30px 80px rgb(0 0 0 / 25%);
+    animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.login__panel::before {
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    width: 3.5rem;
+    height: 3.5rem;
+    content: "";
+    border-top: 1px solid var(--ember-500);
+    border-left: 1px solid var(--ember-500);
+}
+
+.login__brand {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin-bottom: 2.2rem;
+}
+
+.login .eyebrow {
+    margin-bottom: 1.4rem;
+}
+
+.login h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(2.3rem, 5.5vw, 3.8rem);
+    font-variation-settings: "SOFT" 40;
+    font-weight: 380;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+}
+
+.login h1 em {
+    color: var(--ember-400);
+    font-style: normal;
+}
+
+.login__lede {
+    margin: 1.2rem 0 0;
+    color: var(--paper-300);
+    font-size: 0.9rem;
+    line-height: 1.8;
+}
+
+.login code,
+.login__hint code {
+    padding: 0.1rem 0.3rem;
+    color: var(--ember-400);
+    background: rgb(232 131 79 / 8%);
+    border: 1px solid rgb(232 131 79 / 18%);
+    font-family: var(--mono);
+    font-size: 0.82em;
+}
+
+.login__form {
+    display: grid;
+    gap: 0.7rem;
+    margin-top: 2rem;
+}
+
+.login__label {
+    color: var(--paper-500);
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+.login__input-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.login__input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.8rem 0.9rem;
+    color: var(--paper-100);
+    background: var(--ink-900);
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    transition:
+        border-color 0.25s ease,
+        box-shadow 0.25s ease;
+}
+
+.login__input::placeholder {
+    color: var(--paper-500);
+    opacity: 0.6;
+}
+
+.login__input:focus {
+    border-color: var(--ember-400);
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(232 131 79 / 10%);
+}
+
+.login__input:disabled {
+    opacity: 0.6;
+}
+
+.login__toggle {
+    padding: 0 0.9rem;
+    color: var(--paper-300);
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition:
+        color 0.25s ease,
+        border-color 0.25s ease;
+}
+
+.login__toggle:hover {
+    color: var(--paper-100);
+    border-color: var(--paper-500);
+}
+
+.login__error {
+    margin: 0;
+    color: var(--ember-400);
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    line-height: 1.6;
+}
+
+.login__submit {
+    width: 100%;
+    margin-top: 0.5rem;
+}
+
+.login__submit:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.login__hint {
+    margin: 1.6rem 0 0;
+    padding-top: 1.2rem;
+    color: var(--paper-500);
+    border-top: 1px solid var(--line);
+    font-size: 0.72rem;
+    line-height: 1.8;
+}
+
+.auth-loading {
+    display: flex;
+    gap: 0.7rem;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    color: var(--paper-300);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+}
+
 @keyframes rise {
     from {
         opacity: 0;
@@ -692,11 +948,61 @@ button {
     .site-nav__soon {
         display: none;
     }
+
+    .site-header__side {
+        gap: 1rem;
+    }
+
+    .account {
+        padding-left: 0;
+        border-left: 0;
+    }
 }
 
 @media (width <= 560px) {
     .site-header {
         align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .site-header__side {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .account {
+        width: 100%;
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    .account__roles {
+        display: none;
+    }
+
+    .account__actions {
+        flex-direction: row;
+    }
+
+    .login__panel {
+        padding: 1.5rem;
+    }
+
+    .login h1 {
+        font-size: clamp(2rem, 9vw, 3rem);
+    }
+
+    .login__input-row {
+        flex-wrap: wrap;
+    }
+
+    .login__input {
+        flex-basis: 100%;
+    }
+
+    .login__toggle {
+        width: 100%;
+        min-height: 2.6rem;
     }
 
     .site-nav {
