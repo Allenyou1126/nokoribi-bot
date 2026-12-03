@@ -279,3 +279,10 @@ pnpm build
 - 浏览器用临时静态 Dashboard + Mock API 验证：1280 的开启、关闭、未配置、空群、加载失败、深色；390 的单列布局、无横向溢出、保存按钮全宽；创建配置、开启、关闭关键词条件后的警告与保存禁用。
 - 403 无权限门槛由 smoke API 覆盖；真实 QQ 群/管理员凭据下的 `GROUP_JOIN_REQUEST` 与审批接口未在本环境验证。
 - 已知限制：等级条件只有禁用占位；关键词匹配可被伪造；群列表首次可能为空；没有自动化前端测试框架。
+
+### 评审后修复
+
+- `5840880` 修复 Important-1：权限查询失败不再当成「无权限」静默丢弃。新增 `getGroupPermissionQuery` 区分 unknown；groups API 返回 `permissionErrors`；Dashboard 显示「N 个群的权限读取失败」提示；smoke 增加 `getGroupMemberInfo` reject 用例。
+- `5840880` 修复 Important-2：配置保存使用 `expectedUpdatedAt` 条件更新，冲突返回 409；Dashboard 提示并重新读取；总开关只发送 `enabled`，保存只发送条件字段，服务端合并。smoke 增加旧版本 409 用例。
+- 暂缓 Minor：开关横幅插入/移除导致的 CLS（已回复画板评论）、API 400 错误详情、群名读取失败仍写 `name_updated_at`、evaluator 对 null 备注的加固、smoke 覆盖与 tsconfig 范围、切换群组不清空关键词输入、总开关禁用态外观。
+- 实现后验证：`pnpm typecheck`、变更文件 lint、`pnpm build`、`test:join-approval` 通过；Artideck Verify 页新增「主状态对照」组与「窄屏下半页/权限失败/加载失败」边界组，截图在实现构建 + Mock API 下重拍。

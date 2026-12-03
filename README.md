@@ -492,9 +492,13 @@ QQ 私聊：
             "enabled": true,
             "updatedAt": "2026-12-04T00:00:00.000Z"
         }
-    ]
+    ],
+    "permissionErrors": 0
 }
 ```
+
+`permissionErrors` 是逐群权限查询失败的群数；失败的群不会出现在 `groups`
+中（fail closed），Dashboard 会显示「部分群的权限读取失败」提示，而不是只显示空态。
 
 `PUT` 请求体：
 
@@ -502,9 +506,15 @@ QQ 私聊：
 {
     "enabled": true,
     "keywordsEnabled": true,
-    "keywords": ["ICPC", "XCPC"]
+    "keywords": ["ICPC", "XCPC"],
+    "expectedUpdatedAt": "2026-12-04T00:00:00.000Z"
 }
 ```
+
+`expectedUpdatedAt` 可选：带上读取配置时的 `updatedAt` 时，服务端只在版本仍一致时
+写入，否则返回 409，避免多管理员或多标签页用旧表单覆盖新配置。Dashboard 的总开关
+只发送 `enabled`，保存条件只发送 `keywordsEnabled` / `keywords`，服务端合并省略字段，
+并自动带上版本。
 
 响应为完整配置：
 
@@ -523,6 +533,7 @@ QQ 私聊：
 - `enabled=true` 时必须 `keywordsEnabled=true` 且至少有一个关键词，否则返回 400。
 - `enabled=false` 时允许保存空关键词，便于先准备条件再开启。
 - 缺少或无效 Token 返回 401；不是该群群主/管理员返回 403；未配置返回 404；请求体非法返回 400。
+- `expectedUpdatedAt` 与当前配置不一致时返回 409；Dashboard 会提示并重新读取最新配置。
 - 不提供 DELETE；关闭开关保留配置，重新开启即可恢复。
 - 等级条件没有数据源：API 不接收等级字段，Dashboard 中的阈值输入框仅为禁用占位。
 
@@ -682,6 +693,8 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 - 运行前提：机器人是群管理员，并已订阅 `GROUP_MEMBER_EVENT`（当前 `main.ts` 已包含）。
 - 官方入群申请事件不提供 QQ 等级，SDK 也没有查询接口；Dashboard 中的等级条件为禁用占位，不读取、不保存、不参与判定。
 - 已知群来自 `message.group`、机器人入群事件和入群申请；群名通过 `bot.getGroupInfo` 读取（白名单能力），失败回退为 `群 <掩码 openid>`，刷新节流 24 小时。
+- 逐群权限查询失败不会被当成“无权限”静默丢掉：`GET /api/join-approval/groups` 返回 `permissionErrors`，Dashboard 显示部分读取失败并允许刷新重试。
+- 配置保存使用 `expectedUpdatedAt` 条件更新；并发修改返回 409，Dashboard 提示并重新读取。总开关只更新 `enabled`，保存条件只更新条件字段，服务端合并，避免旧表单覆盖关键词。
 - 关键词匹配是弱校验，备注可被伪造；`risk_tips` 本版不参与判定，不应把本插件当作唯一安全措施。
 - Dashboard 页面为 `/join-approval`，入口在左侧「入群审批」。
 
