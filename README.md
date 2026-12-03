@@ -151,11 +151,8 @@ Dashboard 已打包进 `result/lib/nokoribi-bot/apps/server/dist/public`，无�
               appId = "123456789";
               appSecret = "…";
             };
-            oidc = {
-              issuer = "https://auth.example.com";
-              clientId = "nokoribi-bot";
-              clientSecret = "…";
-              jwtSecret = "至少 32 字符的随机字符串";
+            auth = {
+              tokenTtlDays = 90;
             };
 
             openFirewall = true;
@@ -183,23 +180,21 @@ Dashboard 已打包进 `result/lib/nokoribi-bot/apps/server/dist/public`，无�
 | `server.listen` / `server.port` | `0.0.0.0` / `15156` | 监听地址与端口 |
 | `database.file` | `./data/nokoribi.db` | 相对路径相对 `dataDir` |
 | `qq.appId` / `qq.appSecret` | 无默认 | 启用时必填 |
-| `oidc.*` | 见模块定义 | issuer、clientId、clientSecret、jwtSecret 必填 |
+| `auth.tokenTtlDays` | `90` | API Token 有效期；`0` 表示永久 |
 | `plugins` | `{}` | 按插件 id 的配置对象 |
 
 完整说明可直接阅读 [`nix/module.nix`](nix/module.nix)。
 
 ### 秘密值
 
-`qq.appSecret`、`oidc.clientSecret` 与 `oidc.jwtSecret` 默认会作为明文写入
-Nix store（模块会给出 warning）。如果不想让秘密进入 store，可以把它们写成
-环境变量模板，并通过 `environmentFile` 提供实际值：
+`qq.appSecret` 默认会作为明文写入 Nix store（模块会给出 warning）。如果不想
+让秘密进入 store，可以把它写成环境变量模板，并通过 `environmentFile`
+提供实际值：
 
 ```nix
 {
   services.nokoribi-bot.environmentFile = "/run/secrets/nokoribi-bot.env";
   services.nokoribi-bot.qq.appSecret = "\${NOKORIBI_QQ_APP_SECRET}";
-  services.nokoribi-bot.oidc.clientSecret = "\${NOKORIBI_OIDC_CLIENT_SECRET}";
-  services.nokoribi-bot.oidc.jwtSecret = "\${NOKORIBI_OIDC_JWT_SECRET}";
 }
 ```
 
@@ -207,11 +202,9 @@ Nix store（模块会给出 warning）。如果不想让秘密进入 store，可
 
 ```dotenv
 NOKORIBI_QQ_APP_SECRET=...
-NOKORIBI_OIDC_CLIENT_SECRET=...
-NOKORIBI_OIDC_JWT_SECRET=...
 ```
 
-模板值在求值期不会做长度检查，运行时才由 zod 校验；`jwtSecret` 至少 32 字符。
+模板值在求值期不会做长度检查，运行时才由 zod 校验。
 
 > Nix 包使用 `nix/deps.nix` 中固定的 pnpm store 哈希。修改 `pnpm-lock.yaml`
 > 或 `package.json` 后需要重新生成该哈希，步骤见 `AGENTS.md`。
@@ -237,6 +230,9 @@ cp nokoribi.config.json.example nokoribi.config.json
     },
     "database": {
         "file": "${NOKORIBI_DB_FILE:-./data/nokoribi.db}"
+    },
+    "auth": {
+        "tokenTtlDays": 90
     }
 }
 ```
@@ -247,6 +243,7 @@ cp nokoribi.config.json.example nokoribi.config.json
 - `server.listen`：监听地址，默认 `0.0.0.0`
 - `server.port`：监听端口，默认 `15156`
 - `database.file`：SQLite 文件路径，默认 `./data/nokoribi.db`；相对路径相对配置文件目录解析，`:memory:` 表示内存数据库
+- `auth.tokenTtlDays`：API Token 有效期（天），默认 `90`；`0` 表示永久
 - `plugins`：按插件 id 保存的配置对象，默认 `{}`，预留给后续插件配置
 
 字符串值支持环境变量模板，展开后由 zod 校验：
@@ -326,6 +323,12 @@ export default definePlugin({
 
 ## API
 
+公开 API 默认不认证；需要认证的路由必须显式添加 `tokenAuth()`。认证使用
+`Authorization: Bearer <token>`，Token 由 QQ 私聊命令签发，不依赖 OIDC 或
+浏览器会话 Cookie。
+
+### 健康检查
+
 ```http
 GET /api/health
 ```
@@ -347,6 +350,67 @@ GET /api/health
 
 数据库 ping 失败时返回 HTTP 503，响应中的 `status` 与 `database.status` 均为
 `error`。
+
+### 认证与角色
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/auth/login` | 校验 Bearer Token；首个登录用户自动成为 Admin |
+| `GET` | `/api/auth/me` | 当前用户、角色与 Token 元信息 |
+| `DELETE` | `/api/auth/token` | 吊销当前 Token |
+| `GET` | `/api/auth/users` | 列出用户与角色（需 `admin`） |
+| `GET` | `/api/auth/users/:id` | 用户详情（需 `admin`） |
+| `PUT` | `/api/auth/users/:id/roles` | 替换角色数组（需 `admin`） |
+| `GET` | `/api/auth/roles` | 已有角色去重列表（需 `admin`） |
+
+- 401 表示没有、无效或已过期的 Token；403 表示 Token 有效但角色/群权限不足。
+- 首个登录用户自动获得 `admin`；管理 API 拒绝移除最后一个 admin。
+- Dashboard 在 `/login` 输入 Token，校验成功后保存到 `localStorage`；收到 401
+  会清除本地 Token 并回到登录页。
+
+### 角色与群权限守卫
+
+路由可以显式声明认证与授权：
+
+```ts
+import {
+    GroupPermission,
+    requireGroupPermission,
+    requireRole,
+    tokenAuth,
+} from "@/libs/auth";
+
+api.get("/admin/users", tokenAuth(), requireRole("admin"), handler);
+api.get(
+    "/groups/:groupOpenId/settings",
+    tokenAuth(),
+    requireGroupPermission({
+        source: { kind: "path", name: "groupOpenId" },
+        min: GroupPermission.Admin,
+    }),
+    handler
+);
+```
+
+- `tokenAuth()` 成功后通过 `c.get("openId")` 与 `c.get("auth")` 读取当前用户。
+- `requireRole(...)` 默认 ANY；`requireAllRoles(...)` 要求全部角色。
+- `requireGroupPermission` 的群 ID 支持 path / query / body 三种来源；群成员
+  查询失败或机器人不在群时 fail closed。
+- 未加 `tokenAuth()` 的路由默认公开；敏感路由务必显式加守卫。
+
+### Token 命令
+
+QQ 私聊：
+
+| 命令 | 说明 |
+| --- | --- |
+| `/token` | 没有 Token 则签发；已有则显示状态 |
+| `/token new` | 重签；旧 Token 立即失效 |
+| `/token revoke` | 吊销当前 Token |
+| `/whoami` | 返回当前私聊 openid，便于配置 |
+
+- 一个 QQ 用户最多持有一个 Token；群聊不会签发。
+- Token 只在签发消息中显示一次；泄露后立即重签。
 
 ## 插件
 
@@ -370,6 +434,8 @@ export default definePlugin({
 - `setup` 会在 `createApp()` 之前执行，`api` 是挂载在 `/api` 下的 Hono
   实例，因此在 `setup` 中注册的路由可以正常生效。数据库迁移在全部插件的
   `setup` 完成后、`createApp()` 之前执行，模块 schema 的注册方式见「数据库」。
+- 插件注册的 API 默认公开；需要认证的路由显式加 `tokenAuth()`，角色或群权限
+  守卫从 `@/libs/auth` 引入。
 - 插件 id 必须非空且唯一；模块导入、结构校验或 `setup` 抛错都会终止启动。
 - 新增插件目录或修改入口后需要重启 `pnpm dev`。
 - 构建使用 tsdown 的 `unbundle` 模式，插件输出为
@@ -469,7 +535,8 @@ export default definePlugin({
 
 命令输入只从文本消息段提取，引用、@ 与媒体段会被忽略，因此引用回复命令也
 能正常触发。处理函数抛出的异常由分发器记录日志，不会再作为未处理的 Promise
-拒绝上抛。具体命令由插件注册，框架本身不内置业务命令。
+拒绝上抛。具体业务命令由插件注册；框架内置 `/token`、`/token new`、
+`/token revoke` 与 `/whoami` 等认证命令。
 
 ## 常用命令
 
@@ -483,4 +550,5 @@ export default definePlugin({
 | `pnpm lint:fix`  | oxlint 自动修复                         |
 | `pnpm format`    | oxfmt 格式化整个仓库                    |
 
-当前没有测试框架。
+当前没有测试框架；认证相关改动可运行
+`pnpm --filter @nokoribi/server run test:auth` 执行冒烟脚本。
