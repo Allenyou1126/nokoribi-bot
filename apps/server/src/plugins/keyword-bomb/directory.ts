@@ -23,6 +23,7 @@ export class KeywordBombDirectory {
     readonly #db: Kysely<DatabaseSchema>;
     readonly #bot: Bot;
     readonly #logger: Logger;
+    readonly #refreshing = new Set<string>();
 
     constructor(options: KeywordBombDirectoryOptions) {
         this.#db = options.db;
@@ -31,6 +32,18 @@ export class KeywordBombDirectory {
     }
 
     async observe(groupId: string): Promise<void> {
+        try {
+            await this.#observe(groupId);
+        } catch (error) {
+            this.#logger.error(
+                `Failed to record known group: ${
+                    error instanceof Error ? error.message : String(error)
+                }`
+            );
+        }
+    }
+
+    async #observe(groupId: string): Promise<void> {
         const now = new Date().toISOString();
         await this.#db
             .insertInto(TABLE_NAME)
@@ -62,7 +75,15 @@ export class KeywordBombDirectory {
         ) {
             return;
         }
-        await this.#refreshName(groupId, now);
+        if (this.#refreshing.has(groupId)) {
+            return;
+        }
+        this.#refreshing.add(groupId);
+        try {
+            await this.#refreshName(groupId, now);
+        } finally {
+            this.#refreshing.delete(groupId);
+        }
     }
 
     list(): Promise<KeywordBombKnownGroupRow[]> {

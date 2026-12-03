@@ -187,8 +187,10 @@ export function KeywordBombPage() {
     );
 
     const handleRefresh = useCallback(() => {
-        void loadGroups();
-    }, [loadGroups]);
+        if (!busy) {
+            void loadGroups();
+        }
+    }, [busy, loadGroups]);
 
     const handleConfigRetry = useCallback(() => {
         setConfigRetry((current) => current + 1);
@@ -208,6 +210,14 @@ export function KeywordBombPage() {
         }
         if (form.keywords.some((item) => item.toLowerCase() === value.toLowerCase())) {
             notifications.show({ title: "已存在", message: value, color: "yellow" });
+            return;
+        }
+        if (value.length > 100) {
+            notifications.show({
+                title: "炸弹词太长",
+                message: "单个炸弹词最多 100 个字符",
+                color: "red",
+            });
             return;
         }
         if (form.keywords.length >= 200) {
@@ -283,6 +293,7 @@ export function KeywordBombPage() {
         }
     }, []);
 
+    // oxlint-disable-next-line max-statements -- 保存操作集中处理校验、请求、403 门槛与通知
     const saveForm = useCallback(async () => {
         if (selectedGroupId === "" || busy) {
             return;
@@ -299,6 +310,9 @@ export function KeywordBombPage() {
             setConfigState("on");
             notifications.show({ title: "游戏设置已保存", message: "新的规则已经生效", color: "teal" });
         } catch (saveError) {
+            if (saveError instanceof ApiError && saveError.status === 403) {
+                setConfigState("denied");
+            }
             notifications.show({
                 title: "保存失败",
                 message:
@@ -327,6 +341,9 @@ export function KeywordBombPage() {
             setConfigState("on");
             notifications.show({ title: "游戏已开启", message: "炸弹词已经埋好", color: "teal" });
         } catch (enableError) {
+            if (enableError instanceof ApiError && enableError.status === 403) {
+                setConfigState("denied");
+            }
             notifications.show({
                 title: "无法开启游戏",
                 message:
@@ -357,10 +374,15 @@ export function KeywordBombPage() {
         setBusy(true);
         try {
             await deleteKeywordBombConfig(selectedGroupId);
+            setForm(DEFAULT_FORM);
             setConfigState("off");
             setConfirmOpen(false);
             notifications.show({ title: "游戏已关闭", message: "等待中的中招已取消", color: "teal" });
         } catch (deleteError) {
+            if (deleteError instanceof ApiError && deleteError.status === 403) {
+                setConfigState("denied");
+                setConfirmOpen(false);
+            }
             notifications.show({
                 title: "关闭失败",
                 message:
@@ -401,7 +423,7 @@ export function KeywordBombPage() {
                         className="btn btn--ghost"
                         type="button"
                         onClick={handleRefresh}
-                        disabled={groupsState === "loading"}
+                        disabled={groupsState === "loading" || busy}
                     >
                         <RefreshCw size={15} strokeWidth={1.8} />
                         刷新群组
@@ -410,7 +432,7 @@ export function KeywordBombPage() {
             </div>
 
             {groupsState === "loading" ? (
-                <p className="kb-status-text">正在加载可管理的群…</p>
+                <output className="kb-status-text">正在加载可管理的群…</output>
             ) : null}
 
             {groupsState === "error" ? (
@@ -472,7 +494,7 @@ export function KeywordBombPage() {
                     </div>
 
                     {configState === "loading" ? (
-                        <p className="kb-status-text">正在读取群配置…</p>
+                        <output className="kb-status-text">正在读取群配置…</output>
                     ) : null}
 
                     {configState === "error" ? (
@@ -538,6 +560,7 @@ export function KeywordBombPage() {
                                             onKeyDown={handleKeywordKeyDown}
                                             placeholder="输入炸弹词后回车"
                                             aria-label="添加炸弹词"
+                                            maxLength={100}
                                             disabled={formDisabled}
                                         />
                                         <button

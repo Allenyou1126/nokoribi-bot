@@ -16,6 +16,29 @@ import { KeywordBombConfigError } from "./errors";
 import type { KeywordBombStore } from "./store";
 import { KEYWORD_BOMB_LIMITS } from "./types";
 
+async function mapLimited<T, R>(
+    items: readonly T[],
+    limit: number,
+    worker: (item: T) => Promise<R>
+): Promise<R[]> {
+    const results: R[] = [];
+    let next = 0;
+
+    async function run(): Promise<void> {
+        while (next < items.length) {
+            const index = next;
+            next += 1;
+            // oxlint-disable-next-line no-await-in-loop -- 每个并发 worker 顺序处理自己的队列，避免无限扇出
+            results[index] = await worker(items[index]);
+        }
+    }
+
+    await Promise.all(
+        Array.from({ length: Math.min(limit, items.length) }, () => run())
+    );
+    return results;
+}
+
 function maskGroupId(value: string): string {
     return value.length <= 12
         ? value
@@ -75,8 +98,10 @@ export function registerKeywordBombRoutes(
         }
 
         const known = await dependencies.directory.list();
-        const resolved = await Promise.all(
-            known.map(async (group) => {
+        const resolved = await mapLimited(
+            known,
+            6,
+            async (group) => {
                     if (!auth.user.superUser) {
                         const permission = await getGroupPermission(
                             bot,
@@ -101,7 +126,7 @@ export function registerKeywordBombRoutes(
                         configured: config !== undefined,
                         updatedAt: group.last_seen_at,
                     };
-                })
+            }
         );
         const groups = resolved.filter((group) => group !== null);
 

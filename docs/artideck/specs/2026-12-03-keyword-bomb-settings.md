@@ -83,3 +83,12 @@
 - 已验证：`pnpm typecheck`、`pnpm lint`、`pnpm build` 通过；浏览器 mock 验证 1280/390 的正常、关闭、无权限、空态和关闭确认。
 - 未验证：真实 QQ 群消息触发 known groups、`getGroupInfo` 白名单能力、真实 Token 下的 groups API 过滤；本地没有可用群/Bot 会话。
 - 已知：Dashboard bundle 约 571 KB（gzip 约 178 KB），仍触发 Vite 500 KB 提示；没有自动化测试框架。
+
+### 审查后修正
+
+- `directory.observe` 现在捕获数据库/群名读取异常，避免未处理的 Promise rejection 终止 Bot。
+- 群名刷新按 group_id 去重进行中的请求，避免忙群同时发起大量 `getGroupInfo`。
+- groups API 的权限查询限制为最多 6 个并发；单个群权限查询失败时该群本次不会返回，下一次刷新会重试。
+- 开关关闭后重置表单；开启新群允许先创建空配置再添加炸弹词。
+- 客户端限制单个炸弹词 100 字符，处理写操作 403 门槛，窄屏长词不溢出。
+- 仍未解决：没有真实 QQ 群/Token 做端到端验证；权限查询失败的群不会显示“部分加载”提示。

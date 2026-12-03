@@ -373,3 +373,18 @@
     padding-top: 0;
     justify-content: flex-end;
 }
+
+.kb-chip {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.kb-chip button {
+    flex: none;
+    width: 24px;
+    height: 24px;
+}
+
+.kb-status-text {
+    display: block;
+}
