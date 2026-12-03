@@ -16,7 +16,6 @@ import { initConfig } from "../src/libs/config";
 import { closeDatabase, initDatabase } from "../src/libs/database";
 import { getLogger, setupLogger } from "../src/libs/logger";
 import { registerKeywordBombRoutes } from "../src/plugins/keyword-bomb/api";
-import type { KeywordBombEnforcer } from "../src/plugins/keyword-bomb/enforcer";
 import {
     KeywordBombStore,
     registerKeywordBombSchema,
@@ -160,14 +159,11 @@ async function main(): Promise<void> {
     assert.equal(migrated?.muteSeconds, 300);
 
     const canceled: string[] = [];
-    const enforcer = {
+    registerKeywordBombRoutes(api, {
+        store,
         cancelGroup(groupId: string) {
             canceled.push(groupId);
         },
-    } as unknown as KeywordBombEnforcer;
-    registerKeywordBombRoutes(api, {
-        store,
-        enforcer,
         logger: getLogger("keyword-bomb-smoke"),
     });
 

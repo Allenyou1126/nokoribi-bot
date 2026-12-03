@@ -10,7 +10,13 @@ export default definePlugin({
         registerKeywordBombSchema(db.schemas);
         const store = new KeywordBombStore(db.db);
         const enforcer = new KeywordBombEnforcer({ bot, store, logger });
-        registerKeywordBombRoutes(api, { store, enforcer, logger });
+        registerKeywordBombRoutes(api, {
+            store,
+            cancelGroup: (groupId) => {
+                enforcer.cancelGroup(groupId);
+            },
+            logger,
+        });
 
         bot.on("message.group", (event) => {
             void enforcer.handle(event);
