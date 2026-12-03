@@ -376,6 +376,30 @@ export default definePlugin({
   `apps/server/dist/plugins/<id>/index.mjs`；不要改回单文件打包，否则运行时
   无法发现插件。
 
+### furry-image
+
+迁移自上游 `main` 分支的 Fraq.js 版 `src/plugins/furry-image`，读取现有
+`furimg_furries` / `furimg_aliases` / `furimg_images` 三张表，以及数据库文件
+同目录下的 `furimg/` 图片（默认 `./data/furimg`）。旧库无需重新导入。
+
+| 命令             | 说明                                                          |
+| ---------------- | ------------------------------------------------------------- |
+| `/来只毛 [名称]` | 随机发送一张毛毛图片；省略名称时从全部毛毛中随机              |
+| `/来只<名称>`    | 按名称或别名随机发送一张指定毛毛的图片，也兼容 `/来只 <名称>` |
+
+本地图片通过 QQ 素材管理上传为临时 `qqbot-media://` 素材，再以
+`![毛毛图片](qqbot-media://...)` 嵌入 Markdown，与“再来一张”按钮在同一条
+消息发送。发送完成后删除临时素材，避免占用单机器人 100 张素材配额；发送时
+开启 `force_verify_image_resource`，确保平台完成图片转存后再删除。按钮是
+指令按钮，点击后直接发送 `/来只毛 <规范化名称>`。
+
+素材 API 仅支持 png / jpeg / gif / webp 且单张不超过 10MB。其他格式、超大
+文件或素材上传失败时，降级为普通图片消息 + 无图 Markdown 按钮卡片。自定义
+按钮需要机器人具备平台的自定义按钮权限。
+
+上游的 `/furimg furry|alias|image` 管理命令未迁移：旧版依赖 `super_user`
+上下文，新框架暂未提供超管权限模型；本插件只负责读取现有数据。
+
 ## Bot 消息与命令
 
 插件与框架统一使用上游 `qq-official-bot` 的消息段能力，本项目不再自定义
