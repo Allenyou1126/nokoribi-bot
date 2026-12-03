@@ -10,6 +10,7 @@
         "test:auth": "tsx scripts/auth-smoke.ts",
         "test:keyword-bomb-game": "tsx scripts/keyword-bomb-game-smoke.ts",
         "test:keyword-bomb": "tsx scripts/keyword-bomb-smoke.ts",
+        "test:join-approval": "tsx scripts/join-approval-smoke.ts",
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
