@@ -159,10 +159,14 @@ async function main(): Promise<void> {
     assert.equal(migrated?.muteSeconds, 300);
 
     const canceled: string[] = [];
+    const resetAnnouncements: string[] = [];
     registerKeywordBombRoutes(api, {
         store,
         cancelGroup(groupId: string) {
             canceled.push(groupId);
+        },
+        resetAnnouncement(groupId: string) {
+            resetAnnouncements.push(groupId);
         },
         logger: getLogger("keyword-bomb-smoke"),
     });
@@ -222,6 +226,7 @@ async function main(): Promise<void> {
     assert.equal(typeof createdConfig.createdAt, "string");
     assert.equal(typeof createdConfig.updatedAt, "string");
     assert.deepEqual(canceled, [GROUP_ID]);
+    assert.deepEqual(resetAnnouncements, [GROUP_ID]);
 
     const fetched = await request(app, configPath, { token: owner.token });
     assertStatus(fetched, 200);
@@ -241,6 +246,7 @@ async function main(): Promise<void> {
     assert.equal(updatedConfig.createdAt, createdConfig.createdAt);
     assert.notEqual(updatedConfig.updatedAt, createdConfig.updatedAt);
     assert.deepEqual(canceled, [GROUP_ID, GROUP_ID]);
+    assert.deepEqual(resetAnnouncements, [GROUP_ID, GROUP_ID]);
 
     assertStatus(
         await request(app, configPath, {
@@ -261,6 +267,7 @@ async function main(): Promise<void> {
     assert.equal(delayedConfig.delayMinSeconds, 1);
     assert.equal(delayedConfig.delayMaxSeconds, 2);
     assert.equal(delayedConfig.muteSeconds, 120);
+    assert.deepEqual(resetAnnouncements, [GROUP_ID, GROUP_ID, GROUP_ID]);
 
     assertStatus(
         await request(app, configPath, {
@@ -286,6 +293,13 @@ async function main(): Promise<void> {
         204
     );
     assert.deepEqual(canceled, [
+        GROUP_ID,
+        GROUP_ID,
+        GROUP_ID,
+        GROUP_ID,
+        GROUP_ID,
+    ]);
+    assert.deepEqual(resetAnnouncements, [
         GROUP_ID,
         GROUP_ID,
         GROUP_ID,

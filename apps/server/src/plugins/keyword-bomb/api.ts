@@ -73,6 +73,7 @@ export type KeywordBombApiDependencies = {
     readonly store: KeywordBombStore;
     readonly directory: KeywordBombDirectory;
     readonly cancelGroup: (groupId: string) => void;
+    readonly resetAnnouncement: (groupId: string) => void;
     readonly logger: Logger;
 };
 
@@ -174,6 +175,7 @@ export function registerKeywordBombRoutes(
                     muteSeconds: update.muteSeconds ?? existing?.muteSeconds,
                 });
                 dependencies.cancelGroup(groupId);
+                dependencies.resetAnnouncement(groupId);
                 dependencies.logger.info(
                     `Updated keyword bomb config for group ${maskGroupId(groupId)} (${config.keywords.length} keywords).`
                 );
@@ -191,6 +193,7 @@ export function registerKeywordBombRoutes(
         const groupId = c.req.param("groupId");
         const removed = await dependencies.store.remove(groupId);
         dependencies.cancelGroup(groupId);
+        dependencies.resetAnnouncement(groupId);
         if (removed) {
             dependencies.logger.info(
                 `Removed keyword bomb config for group ${maskGroupId(groupId)}.`
@@ -199,7 +202,4 @@ export function registerKeywordBombRoutes(
         return c.body(null, 204);
     });
 
-    dependencies.logger.info(
-        `Keyword bomb API registered at /api${BASE_PATH}.`
-    );
 }
