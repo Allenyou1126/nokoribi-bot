@@ -1,4 +1,4 @@
-/* oxlint-disable no-console, max-lines, max-lines-per-function, import/max-dependencies, eslint/max-statements -- 冒烟脚本集中验证认证、角色与群权限路径 */
+/* oxlint-disable no-console, max-lines, max-lines-per-function, import/max-dependencies, eslint/max-statements -- 冒烟脚本集中验证认证、super user、角色与群权限路径 */
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,6 +10,7 @@ import type { Bot, GroupMemberRole } from "qq-official-bot";
 
 import { createApp } from "../src/app";
 import {
+    AUTH_USER_READ_ROLE,
     GroupPermission,
     requireGroupPermission,
     requireRole,
@@ -61,7 +62,7 @@ type RequestOptions = {
 
 const groupRoles = new Map<string, GroupMemberRole>([
     [`${GROUP_ID}:${USER_A}`, "owner"],
-    [`${GROUP_ID}:${USER_B}`, "member"],
+    [`${GROUP_ID}:${USER_B}`, "admin"],
 ]);
 
 function createFakeBot(): Bot {
@@ -203,6 +204,7 @@ async function main(): Promise<void> {
     assertStatus(meBefore, 200);
     const meBeforePayload = await readJson<AuthPayload>(meBefore);
     assert.deepEqual(meBeforePayload.user.roles, []);
+    assert.equal(meBeforePayload.user.superUser, false);
 
     const openIdResponse = await request(app, "/api/test/openid", {
         token: userA.token,
@@ -217,7 +219,8 @@ async function main(): Promise<void> {
     });
     assertStatus(loginA, 200);
     const loginAPayload = await readJson<AuthPayload>(loginA);
-    assert.ok(loginAPayload.user.roles.includes("admin"));
+    assert.equal(loginAPayload.user.superUser, true);
+    assert.deepEqual(loginAPayload.user.roles, []);
 
     const loginB = await request(app, "/api/auth/login", {
         method: "POST",
@@ -225,43 +228,8 @@ async function main(): Promise<void> {
     });
     assertStatus(loginB, 200);
     const loginBPayload = await readJson<AuthPayload>(loginB);
-    assert.deepEqual(loginBPayload.user.roles, []);
-
-    assert.equal(loginAPayload.user.superUser, false);
     assert.equal(loginBPayload.user.superUser, false);
-
-    assertStatus(
-        await request(app, "/api/test/role-only", { token: userA.token }),
-        403
-    );
-    assertStatus(
-        await request(app, "/api/test/group-path/group-2", {
-            token: userA.token,
-        }),
-        403
-    );
-
-    const grantSuperA = await request(
-        app,
-        `/api/auth/users/${loginAPayload.user.id}/super-user`,
-        {
-            method: "PUT",
-            token: userA.token,
-            body: { superUser: true },
-        }
-    );
-    assertStatus(grantSuperA, 200);
-    const grantSuperAPayload = await readJson<{ superUser: boolean }>(
-        grantSuperA
-    );
-    assert.equal(grantSuperAPayload.superUser, true);
-
-    const meSuperA = await request(app, "/api/auth/me", {
-        token: userA.token,
-    });
-    assertStatus(meSuperA, 200);
-    const meSuperAPayload = await readJson<AuthPayload>(meSuperA);
-    assert.equal(meSuperAPayload.user.superUser, true);
+    assert.deepEqual(loginBPayload.user.roles, []);
 
     assertStatus(
         await request(app, "/api/test/role-only", { token: userA.token }),
@@ -292,16 +260,21 @@ async function main(): Promise<void> {
         400
     );
 
-    const superUsersResponse = await request(app, "/api/auth/users", {
+    const usersForSuper = await request(app, "/api/auth/users", {
         token: userA.token,
     });
-    assertStatus(superUsersResponse, 200);
-    const superUsersPayload = await readJson<UsersPayload>(superUsersResponse);
+    assertStatus(usersForSuper, 200);
+    const superUsersPayload = await readJson<UsersPayload>(usersForSuper);
+    assert.equal(superUsersPayload.users.length, 2);
     const userASummary = superUsersPayload.users.find(
         (user) => user.id === loginAPayload.user.id
     );
     assert.equal(userASummary?.superUser, true);
 
+    assertStatus(
+        await request(app, "/api/auth/users", { token: userB.token }),
+        403
+    );
     assertStatus(
         await request(
             app,
@@ -314,55 +287,22 @@ async function main(): Promise<void> {
         ),
         403
     );
-
-    const revokeSuperA = await request(
-        app,
-        `/api/auth/users/${loginAPayload.user.id}/super-user`,
-        {
-            method: "PUT",
-            token: userA.token,
-            body: { superUser: false },
-        }
-    );
-    assertStatus(revokeSuperA, 200);
-    const revokeSuperAPayload = await readJson<{ superUser: boolean }>(
-        revokeSuperA
-    );
-    assert.equal(revokeSuperAPayload.superUser, false);
-
-    const meNormalA = await request(app, "/api/auth/me", {
-        token: userA.token,
-    });
-    assertStatus(meNormalA, 200);
-    const meNormalAPayload = await readJson<AuthPayload>(meNormalA);
-    assert.equal(meNormalAPayload.user.superUser, false);
-
     assertStatus(
-        await request(app, "/api/test/role-only", { token: userA.token }),
+        await request(
+            app,
+            `/api/auth/users/${loginBPayload.user.id}/roles`,
+            {
+                method: "PUT",
+                token: userB.token,
+                body: { roles: [AUTH_USER_READ_ROLE] },
+            }
+        ),
         403
     );
     assertStatus(
-        await request(app, "/api/test/group-path/group-2", {
-            token: userA.token,
-        }),
+        await request(app, "/api/auth/roles", { token: userB.token }),
         403
     );
-    assertStatus(
-        await request(app, "/api/test/group-query", { token: userA.token }),
-        400
-    );
-
-    assertStatus(
-        await request(app, "/api/auth/users", { token: userB.token }),
-        403
-    );
-
-    const usersResponse = await request(app, "/api/auth/users", {
-        token: userA.token,
-    });
-    assertStatus(usersResponse, 200);
-    const usersPayload = await readJson<UsersPayload>(usersResponse);
-    assert.equal(usersPayload.users.length, 2);
 
     const grantB = await request(
         app,
@@ -370,34 +310,29 @@ async function main(): Promise<void> {
         {
             method: "PUT",
             token: userA.token,
-            body: { roles: ["moderator"] },
+            body: { roles: [AUTH_USER_READ_ROLE] },
         }
     );
     assertStatus(grantB, 200);
     const grantBPayload = await readJson<{ roles: string[] }>(grantB);
-    assert.deepEqual(grantBPayload.roles, ["moderator"]);
+    assert.deepEqual(grantBPayload.roles, [AUTH_USER_READ_ROLE]);
 
-    const removeLastAdmin = await request(
-        app,
-        `/api/auth/users/${loginAPayload.user.id}/roles`,
-        {
-            method: "PUT",
-            token: userA.token,
-            body: { roles: [] },
-        }
+    assertStatus(
+        await request(app, "/api/auth/users", { token: userB.token }),
+        200
     );
-    assertStatus(removeLastAdmin, 409);
-
-    const invalidRole = await request(
-        app,
-        `/api/auth/users/${loginBPayload.user.id}/roles`,
-        {
-            method: "PUT",
-            token: userA.token,
-            body: { roles: ["Bad Role!"] },
-        }
+    assertStatus(
+        await request(
+            app,
+            `/api/auth/users/${loginBPayload.user.id}/roles`,
+            {
+                method: "PUT",
+                token: userB.token,
+                body: { roles: [AUTH_USER_READ_ROLE] },
+            }
+        ),
+        403
     );
-    assertStatus(invalidRole, 400);
 
     assertStatus(
         await request(app, `/api/test/group-path/${GROUP_ID}`, {
@@ -409,40 +344,122 @@ async function main(): Promise<void> {
         await request(app, `/api/test/group-path/${GROUP_ID}`, {
             token: userB.token,
         }),
-        403
-    );
-    assertStatus(
-        await request(app, `/api/test/group-path/${GROUP_ID}`),
-        401
-    );
-    assertStatus(
-        await request(app, `/api/test/group-query?groupOpenId=${GROUP_ID}`, {
-            token: userA.token,
-        }),
         200
     );
     assertStatus(
-        await request(app, "/api/test/group-query", {
-            token: userA.token,
-        }),
-        400
+        await request(
+            app,
+            `/api/test/group-query?groupOpenId=${GROUP_ID}`,
+            { token: userB.token }
+        ),
+        200
     );
     assertStatus(
         await request(app, "/api/test/group-body", {
             method: "POST",
-            token: userA.token,
+            token: userB.token,
             body: { groupOpenId: GROUP_ID },
         }),
         200
     );
     assertStatus(
+        await request(app, "/api/test/group-query", { token: userB.token }),
+        400
+    );
+    assertStatus(
         await request(app, "/api/test/group-body", {
             method: "POST",
-            token: userA.token,
+            token: userB.token,
             body: {},
         }),
         400
     );
+    assertStatus(
+        await request(app, `/api/test/group-path/${GROUP_ID}`),
+        401
+    );
+
+    const removeLastSuper = await request(
+        app,
+        `/api/auth/users/${loginAPayload.user.id}/super-user`,
+        {
+            method: "PUT",
+            token: userA.token,
+            body: { superUser: false },
+        }
+    );
+    assertStatus(removeLastSuper, 409);
+
+    const promoteB = await request(
+        app,
+        `/api/auth/users/${loginBPayload.user.id}/super-user`,
+        {
+            method: "PUT",
+            token: userA.token,
+            body: { superUser: true },
+        }
+    );
+    assertStatus(promoteB, 200);
+
+    const demoteA = await request(
+        app,
+        `/api/auth/users/${loginAPayload.user.id}/super-user`,
+        {
+            method: "PUT",
+            token: userA.token,
+            body: { superUser: false },
+        }
+    );
+    assertStatus(demoteA, 200);
+
+    assertStatus(
+        await request(app, "/api/test/role-only", { token: userA.token }),
+        403
+    );
+    assertStatus(
+        await request(app, "/api/test/group-path/group-2", {
+            token: userA.token,
+        }),
+        403
+    );
+
+    const removeLastSuperB = await request(
+        app,
+        `/api/auth/users/${loginBPayload.user.id}/super-user`,
+        {
+            method: "PUT",
+            token: userB.token,
+            body: { superUser: false },
+        }
+    );
+    assertStatus(removeLastSuperB, 409);
+
+    const promoteA = await request(
+        app,
+        `/api/auth/users/${loginAPayload.user.id}/super-user`,
+        {
+            method: "PUT",
+            token: userB.token,
+            body: { superUser: true },
+        }
+    );
+    assertStatus(promoteA, 200);
+
+    assertStatus(
+        await request(app, "/api/test/role-only", { token: userA.token }),
+        200
+    );
+
+    const invalidRole = await request(
+        app,
+        `/api/auth/users/${loginBPayload.user.id}/roles`,
+        {
+            method: "PUT",
+            token: userA.token,
+            body: { roles: ["Bad Role!"] },
+        }
+    );
+    assertStatus(invalidRole, 400);
 
     const rotatedA = await issueToken(db, {
         appId: APP_ID,
@@ -475,7 +492,7 @@ async function main(): Promise<void> {
     });
     assertStatus(rolesResponse, 200);
     const rolesPayload = await readJson<RolesPayload>(rolesResponse);
-    assert.deepEqual(rolesPayload.roles, ["admin", "moderator"]);
+    assert.deepEqual(rolesPayload.roles, [AUTH_USER_READ_ROLE]);
 
     await closeDatabase();
     process.chdir(tmpdir());

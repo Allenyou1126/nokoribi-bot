@@ -18,15 +18,15 @@ import {
 import type { AuthContext, AuthTokenInfo, AuthUser } from "./types";
 
 const SOURCE_C2C = "c2c";
-const ADMIN_ROLE = "admin";
-const BOOTSTRAP_ADMIN_KEY = "bootstrap_admin_user_id";
+/** 历史 key 名；从首个 Admin 时代沿用，现在指向首个 super user。 */
+const BOOTSTRAP_SUPERUSER_KEY = "bootstrap_admin_user_id";
 const LAST_USED_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
 
-/** 尝试移除最后一个 admin 时抛出的错误。 */
-export class LastAdminError extends Error {
+/** 尝试移除最后一个 super user 时抛出的错误。 */
+export class LastSuperUserError extends Error {
     constructor() {
-        super("Cannot remove the last admin role.");
-        this.name = "LastAdminError";
+        super("Cannot remove the last super user.");
+        this.name = "LastSuperUserError";
     }
 }
 
@@ -57,12 +57,6 @@ export type SetUserRolesOptions = {
     readonly userId: string;
     readonly roles: readonly string[];
     readonly grantedBy: string;
-};
-
-type AssertAdminOptions = {
-    readonly userId: string;
-    readonly currentRoles: ReadonlySet<string>;
-    readonly nextRoles: readonly string[];
 };
 
 type ReplaceRolesOptions = {
@@ -306,12 +300,12 @@ export async function revokeToken(
 }
 
 /**
- * 首个登录用户成为 Admin。
+ * 首个登录用户成为 super user。
  *
- * marker 的插入与 admin 角色的授予在同一事务中完成；只有插入 marker
- * 成功的请求才会得到 admin。
+ * marker 的插入与 super_user 标记在同一事务中完成；只有插入 marker
+ * 成功的请求才会获得该权限。
  */
-export function ensureBootstrapAdmin(
+export function ensureBootstrapSuperUser(
     db: Kysely<DatabaseSchema>,
     userId: string
 ): Promise<boolean> {
@@ -319,7 +313,7 @@ export function ensureBootstrapAdmin(
         const inserted = await transaction
             .insertInto("auth_system_state")
             .values({
-                key: BOOTSTRAP_ADMIN_KEY,
+                key: BOOTSTRAP_SUPERUSER_KEY,
                 value: userId,
                 updated_at: nowIso(),
             })
@@ -331,16 +325,9 @@ export function ensureBootstrapAdmin(
         }
 
         await transaction
-            .insertInto("auth_user_roles")
-            .values({
-                user_id: userId,
-                role: ADMIN_ROLE,
-                granted_by: null,
-                granted_at: nowIso(),
-            })
-            .onConflict((conflict) =>
-                conflict.columns(["user_id", "role"]).doNothing()
-            )
+            .updateTable("auth_users")
+            .set({ super_user: 1, updated_at: nowIso() })
+            .where("id", "=", userId)
             .execute();
         return true;
     });
@@ -357,15 +344,73 @@ export async function setUserSuperUser(
     options: SetUserSuperUserOptions
 ): Promise<UserSummary | undefined> {
     const { userId, superUser } = options;
-    await db
-        .updateTable("auth_users")
-        .set({
-            super_user: superUser ? 1 : 0,
-            updated_at: nowIso(),
-        })
+    const changed = await db.transaction().execute(async (transaction) => {
+        const user = await transaction
+            .selectFrom("auth_users")
+            .selectAll()
+            .where("id", "=", userId)
+            .executeTakeFirst();
+        if (user === undefined) {
+            return false;
+        }
+
+        if (!superUser && user.super_user === 1) {
+            const otherSuperUsers = await transaction
+                .selectFrom("auth_users")
+                .select((expression) =>
+                    expression.fn.countAll().as("count")
+                )
+                .where("super_user", "=", 1)
+                .where("id", "!=", userId)
+                .executeTakeFirstOrThrow();
+            if (Number(otherSuperUsers.count) === 0) {
+                throw new LastSuperUserError();
+            }
+        }
+
+        await transaction
+            .updateTable("auth_users")
+            .set({
+                super_user: superUser ? 1 : 0,
+                updated_at: nowIso(),
+            })
+            .where("id", "=", userId)
+            .execute();
+        return true;
+    });
+
+    return changed ? getUserSummary(db, userId) : undefined;
+}
+
+/** 通过用户 ID 重新加载完整认证上下文。 */
+export async function getAuthContextByUserId(
+    db: Kysely<DatabaseSchema>,
+    userId: string
+): Promise<AuthContext | undefined> {
+    const user = await db
+        .selectFrom("auth_users")
+        .selectAll()
         .where("id", "=", userId)
-        .execute();
-    return getUserSummary(db, userId);
+        .executeTakeFirst();
+    if (user === undefined) {
+        return undefined;
+    }
+
+    const token = await db
+        .selectFrom("auth_tokens")
+        .selectAll()
+        .where("user_id", "=", userId)
+        .executeTakeFirst();
+    if (token === undefined) {
+        return undefined;
+    }
+
+    const roles = await loadRoles(db, userId);
+    return {
+        user: toAuthUser(user),
+        roles,
+        token: toTokenInfo(token),
+    };
 }
 
 /** 查询单个用户的聚合信息。 */
@@ -437,38 +482,6 @@ export async function listRoles(db: Kysely<DatabaseSchema>): Promise<string[]> {
     return rows.map((row) => row.role);
 }
 
-async function loadRoleSet(
-    db: Kysely<DatabaseSchema>,
-    userId: string
-): Promise<Set<string>> {
-    const rows = await db
-        .selectFrom("auth_user_roles")
-        .select("role")
-        .where("user_id", "=", userId)
-        .execute();
-    return new Set(rows.map((row) => row.role));
-}
-
-async function assertAdminRemains(
-    db: Kysely<DatabaseSchema>,
-    options: AssertAdminOptions
-): Promise<void> {
-    const { userId, currentRoles, nextRoles } = options;
-    if (!currentRoles.has(ADMIN_ROLE) || nextRoles.includes(ADMIN_ROLE)) {
-        return;
-    }
-
-    const otherAdmins = await db
-        .selectFrom("auth_user_roles")
-        .select((expression) => expression.fn.countAll().as("count"))
-        .where("role", "=", ADMIN_ROLE)
-        .where("user_id", "!=", userId)
-        .executeTakeFirstOrThrow();
-    if (Number(otherAdmins.count) === 0) {
-        throw new LastAdminError();
-    }
-}
-
 async function replaceRoles(
     db: Kysely<DatabaseSchema>,
     options: ReplaceRolesOptions
@@ -492,11 +505,7 @@ async function replaceRoles(
     await db.insertInto("auth_user_roles").values(rows).execute();
 }
 
-/**
- * 替换用户角色。
- *
- * 如果本次替换会移除最后一个 admin，则抛出 `LastAdminError`。
- */
+/** 替换用户角色。 */
 export function setUserRoles(
     db: Kysely<DatabaseSchema>,
     options: SetUserRolesOptions
@@ -513,13 +522,6 @@ export function setUserRoles(
         if (user === undefined) {
             return;
         }
-
-        const currentRoles = await loadRoleSet(transaction, userId);
-        await assertAdminRemains(transaction, {
-            userId,
-            currentRoles,
-            nextRoles,
-        });
 
         const timestamp = nowIso();
         await replaceRoles(transaction, {

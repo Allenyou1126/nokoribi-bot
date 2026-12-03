@@ -6,12 +6,18 @@ import { getLogger } from "@/libs/logger";
 import { requireRole, tokenAuth } from "./middleware";
 import { badRequest, conflict, notFound, unauthorized } from "./responses";
 import {
-    LastAdminError,
-    ensureBootstrapAdmin,
+    AUTH_ROLE_MANAGE_ROLE,
+    AUTH_ROLE_READ_ROLE,
+    AUTH_SUPERUSER_MANAGE_ROLE,
+    AUTH_USER_READ_ROLE,
+} from "./roles";
+import {
+    LastSuperUserError,
+    ensureBootstrapSuperUser,
+    getAuthContextByUserId,
     getUserSummary,
     listRoles,
     listUserSummaries,
-    loadRoles,
     revokeToken,
     setUserRoles,
     setUserSuperUser,
@@ -115,7 +121,6 @@ function authFromContext(c: Context): AuthContext | undefined {
     return c.get("auth");
 }
 
-// oxlint-disable-next-line max-statements -- 角色更新 handler 的校验、事务错误映射集中在一处，拆分反而降低可读性
 async function updateUserRoles(c: Context): Promise<Response> {
     const auth = c.get("auth");
     if (auth === undefined) {
@@ -131,22 +136,15 @@ async function updateUserRoles(c: Context): Promise<Response> {
         return badRequest(c, "Invalid roles.");
     }
 
-    try {
-        const updated = await setUserRoles(getDatabase().db, {
-            userId,
-            roles,
-            grantedBy: auth.user.id,
-        });
-        if (updated === undefined) {
-            return notFound(c, "User not found.");
-        }
-        return c.json(serializeSummary(updated));
-    } catch (error) {
-        if (error instanceof LastAdminError) {
-            return conflict(c, "cannot_remove_last_admin");
-        }
-        throw error;
+    const updated = await setUserRoles(getDatabase().db, {
+        userId,
+        roles,
+        grantedBy: auth.user.id,
+    });
+    if (updated === undefined) {
+        return notFound(c, "User not found.");
     }
+    return c.json(serializeSummary(updated));
 }
 
 async function updateUserSuperUser(c: Context): Promise<Response> {
@@ -160,14 +158,21 @@ async function updateUserSuperUser(c: Context): Promise<Response> {
         return badRequest(c, "Invalid superUser.");
     }
 
-    const updated = await setUserSuperUser(getDatabase().db, {
-        userId,
-        superUser,
-    });
-    if (updated === undefined) {
-        return notFound(c, "User not found.");
+    try {
+        const updated = await setUserSuperUser(getDatabase().db, {
+            userId,
+            superUser,
+        });
+        if (updated === undefined) {
+            return notFound(c, "User not found.");
+        }
+        return c.json(serializeSummary(updated));
+    } catch (error) {
+        if (error instanceof LastSuperUserError) {
+            return conflict(c, "cannot_remove_last_superuser");
+        }
+        throw error;
     }
-    return c.json(serializeSummary(updated));
 }
 
 /** 注册 `/api/auth/*` 路由。 */
@@ -179,16 +184,23 @@ export function registerAuthRoutes(api: Hono): void {
         }
 
         const database = getDatabase().db;
-        const bootstrapped = await ensureBootstrapAdmin(database, auth.user.id);
+        const bootstrapped = await ensureBootstrapSuperUser(
+            database,
+            auth.user.id
+        );
         if (bootstrapped) {
             getLogger("auth").info(
-                `Bootstrap admin granted to ${maskOpenId(auth.user.openid)}.`
+                `Bootstrap super user granted to ${maskOpenId(auth.user.openid)}.`
             );
+            const refreshed = await getAuthContextByUserId(
+                database,
+                auth.user.id
+            );
+            if (refreshed !== undefined) {
+                return c.json(serializeAuth(refreshed));
+            }
         }
-        const roles = bootstrapped
-            ? await loadRoles(database, auth.user.id)
-            : auth.roles;
-        return c.json(serializeAuth({ ...auth, roles }));
+        return c.json(serializeAuth(auth));
     });
 
     api.get("/auth/me", tokenAuth(), (c) => {
@@ -209,31 +221,36 @@ export function registerAuthRoutes(api: Hono): void {
         return c.body(null, 204);
     });
 
-    api.get("/auth/users", tokenAuth(), requireRole("admin"), async (c) => {
-        const users = await listUserSummaries(getDatabase().db);
-        return c.json({
-            users: users.map((summary) => serializeSummary(summary)),
-        });
-    });
+    api.get(
+        "/auth/users",
+        tokenAuth(),
+        requireRole(AUTH_USER_READ_ROLE),
+        async (c) => {
+            const users = await listUserSummaries(getDatabase().db);
+            return c.json({
+                users: users.map((summary) => serializeSummary(summary)),
+            });
+        }
+    );
 
     api.put(
         "/auth/users/:id/roles",
         tokenAuth(),
-        requireRole("admin"),
+        requireRole(AUTH_ROLE_MANAGE_ROLE),
         (c) => updateUserRoles(c)
     );
 
     api.put(
         "/auth/users/:id/super-user",
         tokenAuth(),
-        requireRole("admin"),
+        requireRole(AUTH_SUPERUSER_MANAGE_ROLE),
         (c) => updateUserSuperUser(c)
     );
 
     api.get(
         "/auth/roles",
         tokenAuth(),
-        requireRole("admin"),
+        requireRole(AUTH_ROLE_READ_ROLE, AUTH_ROLE_MANAGE_ROLE),
         async (c) => {
             const roles = await listRoles(getDatabase().db);
             return c.json({ roles });
@@ -243,7 +260,7 @@ export function registerAuthRoutes(api: Hono): void {
     api.get(
         "/auth/users/:id",
         tokenAuth(),
-        requireRole("admin"),
+        requireRole(AUTH_USER_READ_ROLE),
         async (c) => {
             const userId = c.req.param("id");
             if (userId === undefined || userId.trim() === "") {

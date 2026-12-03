@@ -5,6 +5,15 @@ import type { DatabaseSchema, SchemaRegistry } from "@/libs/database";
 const SCHEMA_NAME = "auth";
 const CREATE_TABLES_MIGRATION = "001_create_auth_tables";
 const ADD_SUPER_USER_MIGRATION = "002_add_super_user";
+const ALIGN_SUPERUSER_MIGRATION = "003_align_superuser_and_roles";
+const LEGACY_BOOTSTRAP_KEY = "bootstrap_admin_user_id";
+const LEGACY_ADMIN_ROLE = "admin";
+const FINE_GRAINED_AUTH_ROLES = [
+    "auth-user-read",
+    "auth-role-read",
+    "auth-role-manage",
+    "auth-superuser-manage",
+] as const;
 
 /** `auth_users` 的一行。 */
 export type AuthUserRow = {
@@ -151,6 +160,112 @@ async function addSuperUserColumn(
         .execute();
 }
 
+async function promoteBootstrapUser(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    const marker = await db
+        .selectFrom("auth_system_state")
+        .select("value")
+        .where("key", "=", LEGACY_BOOTSTRAP_KEY)
+        .executeTakeFirst();
+    if (marker === undefined) {
+        return;
+    }
+    await db
+        .updateTable("auth_users")
+        .set({ super_user: 1 })
+        .where("id", "=", marker.value)
+        .execute();
+}
+
+async function ensureAtLeastOneSuperUser(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    const existing = await db
+        .selectFrom("auth_users")
+        .select("id")
+        .where("super_user", "=", 1)
+        .limit(1)
+        .executeTakeFirst();
+    if (existing !== undefined) {
+        return;
+    }
+
+    const admin = await db
+        .selectFrom("auth_user_roles")
+        .select("user_id")
+        .where("role", "=", LEGACY_ADMIN_ROLE)
+        .orderBy("granted_at", "asc")
+        .limit(1)
+        .executeTakeFirst();
+    const fallback = await db
+        .selectFrom("auth_users")
+        .select("id")
+        .orderBy("created_at", "asc")
+        .limit(1)
+        .executeTakeFirst();
+    const candidate = admin?.user_id ?? fallback?.id;
+    if (candidate === undefined) {
+        return;
+    }
+
+    await db
+        .updateTable("auth_users")
+        .set({ super_user: 1 })
+        .where("id", "=", candidate)
+        .execute();
+    await db
+        .insertInto("auth_system_state")
+        .values({
+            key: LEGACY_BOOTSTRAP_KEY,
+            value: candidate,
+            updated_at: new Date().toISOString(),
+        })
+        .onConflict((conflict) => conflict.column("key").doNothing())
+        .execute();
+}
+
+async function splitLegacyAdminRole(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    const adminRoles = await db
+        .selectFrom("auth_user_roles")
+        .selectAll()
+        .where("role", "=", LEGACY_ADMIN_ROLE)
+        .execute();
+    if (adminRoles.length === 0) {
+        return;
+    }
+
+    const mapped = adminRoles.flatMap((row) =>
+        FINE_GRAINED_AUTH_ROLES.map((role) => ({
+            user_id: row.user_id,
+            role,
+            granted_by: row.granted_by,
+            granted_at: row.granted_at,
+        }))
+    );
+    await db
+        .insertInto("auth_user_roles")
+        .values(mapped)
+        .onConflict((conflict) =>
+            conflict.columns(["user_id", "role"]).doNothing()
+        )
+        .execute();
+    await db
+        .deleteFrom("auth_user_roles")
+        .where("role", "=", LEGACY_ADMIN_ROLE)
+        .execute();
+}
+
+async function alignSuperUserAndRoles(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    await promoteBootstrapUser(db);
+    await ensureAtLeastOneSuperUser(db);
+    await splitLegacyAdminRole(db);
+}
+
 /** 注册认证模块所需的表与迁移。 */
 export function registerAuthSchema(schemas: SchemaRegistry): void {
     schemas.register({
@@ -167,6 +282,11 @@ export function registerAuthSchema(schemas: SchemaRegistry): void {
             [ADD_SUPER_USER_MIGRATION]: {
                 async up(db) {
                     await addSuperUserColumn(db);
+                },
+            },
+            [ALIGN_SUPERUSER_MIGRATION]: {
+                async up(db) {
+                    await alignSuperUserAndRoles(db);
                 },
             },
         },
