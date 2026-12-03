@@ -70,6 +70,11 @@ export function buildCorrectMarkdown(keyword: string): string {
     ].join("\n");
 }
 
+/** Markdown 不可用时的纯文本恭喜。 */
+export function buildPlainCorrect(keyword: string): string {
+    return `🎉 恭喜！你猜中了炸弹词「${keyword}」，本群猜词炸弹已关闭。`;
+}
+
 /** 点击后自动填充 `/keyword-bomb-answer `，由用户补上猜测词。 */
 export function buildSubmitAnswerButton(): ButtonElem {
     return segment.button({

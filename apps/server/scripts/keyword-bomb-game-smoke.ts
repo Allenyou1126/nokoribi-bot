@@ -13,6 +13,7 @@ import { registerKeywordBombCommands } from "../src/plugins/keyword-bomb/command
 import { KeywordBombGame } from "../src/plugins/keyword-bomb/game";
 import {
     buildCorrectMarkdown,
+    buildPlainCorrect,
     buildPlainRules,
     buildRulesMarkdown,
     buildSubmitAnswerButton,
@@ -108,6 +109,9 @@ function testMessages(): void {
     const correct = buildCorrectMarkdown("秘密");
     assert.ok(correct.includes("秘密"));
     assert.ok(correct.includes("关闭"));
+    const plainCorrect = buildPlainCorrect("秘密");
+    assert.ok(plainCorrect.includes("秘密"));
+    assert.ok(!plainCorrect.includes("**"));
 
     const button = buildSubmitAnswerButton();
     assert.equal(button.type, "button");
@@ -235,6 +239,10 @@ function createSession(
         readonly messageType?: "group" | "private";
         readonly permissions?: string[];
         readonly memberOpenid?: string;
+        readonly replyMode?:
+            | "normal"
+            | "reject-markdown"
+            | "reject-all";
     } = {}
 ): { readonly session: FakeSession; readonly replies: unknown[] } {
     const replies: unknown[] = [];
@@ -250,11 +258,32 @@ function createSession(
             permissions: options.permissions ?? ["normal"],
         },
         reply: (message) => {
+            if (options.replyMode === "reject-all") {
+                return Promise.reject(new Error("reply rejected"));
+            }
+            if (
+                options.replyMode === "reject-markdown" &&
+                isMarkdownMessage(message)
+            ) {
+                return Promise.reject(new Error("markdown rejected"));
+            }
             replies.push(message);
             return Promise.resolve();
         },
     };
     return { session, replies };
+}
+
+function isMarkdownMessage(message: unknown): boolean {
+    if (Array.isArray(message)) {
+        return message.some((item) => isMarkdownMessage(item));
+    }
+    return (
+        typeof message === "object" &&
+        message !== null &&
+        "type" in message &&
+        (message as { type?: unknown }).type === "markdown"
+    );
 }
 
 function assertTextReply(replies: unknown[], expected: string): void {
@@ -351,11 +380,106 @@ async function testCommands(store: KeywordBombStore): Promise<void> {
     assertTextReply(answerAfterClose.replies, "未开启");
 }
 
+async function testCorrectFallback(store: KeywordBombStore): Promise<void> {
+    await seedConfig(store);
+    const cancelCalls: string[] = [];
+    const game = new KeywordBombGame({
+        store,
+        cancelGroup: (groupId) => {
+            cancelCalls.push(groupId);
+        },
+        muteMember: () => Promise.resolve(),
+    });
+    const cmd = createCommandRegistry({ caseSensitive: false });
+    registerKeywordBombCommands({ cmd, game, logger: testLogger });
+
+    const session = createSession({
+        memberOpenid: "member-fallback",
+        replyMode: "reject-markdown",
+    });
+    await cmd.dispatch("keyword-bomb-answer 秘密", session.session);
+
+    assert.equal(await store.get(GROUP_ID), undefined);
+    assert.deepEqual(cancelCalls, [GROUP_ID]);
+    assertTextReply(session.replies, "秘密");
+}
+
+async function testStartFallbacks(store: KeywordBombStore): Promise<void> {
+    await seedConfig(store);
+    const game = new KeywordBombGame({
+        store,
+        cancelGroup: () => {
+            // 该用例不验证取消任务。
+        },
+        muteMember: () => Promise.resolve(),
+    });
+    const cmd = createCommandRegistry({ caseSensitive: false });
+    registerKeywordBombCommands({ cmd, game, logger: testLogger });
+
+    const markdownFails = createSession({
+        permissions: ["admin"],
+        replyMode: "reject-markdown",
+    });
+    await cmd.dispatch("keyword-bomb-start", markdownFails.session);
+    assert.equal(markdownFails.replies.length, 1);
+    assertTextReply(markdownFails.replies, "5–15 秒");
+
+    const repeated = createSession({ permissions: ["admin"] });
+    await cmd.dispatch("keyword-bomb-start", repeated.session);
+    assert.equal(repeated.replies.length, 0);
+
+    game.resetAnnouncement(GROUP_ID);
+    const allFail = createSession({
+        permissions: ["admin"],
+        replyMode: "reject-all",
+    });
+    await cmd.dispatch("keyword-bomb-start", allFail.session);
+    assert.equal(allFail.replies.length, 0);
+
+    const retry = createSession({ permissions: ["admin"] });
+    await cmd.dispatch("keyword-bomb-start", retry.session);
+    assert.equal(retry.replies.length, 1);
+}
+
+async function testMissingMemberAndMuteFailure(
+    store: KeywordBombStore
+): Promise<void> {
+    await seedConfig(store);
+    const muteCalls: MuteCall[] = [];
+    const game = new KeywordBombGame({
+        store,
+        cancelGroup: () => {
+            // 该用例不验证取消任务。
+        },
+        muteMember: (groupId, memberOpenid, seconds) => {
+            muteCalls.push({ groupId, memberOpenid, seconds });
+            return Promise.reject(new Error("mute rejected"));
+        },
+    });
+    const cmd = createCommandRegistry({ caseSensitive: false });
+    registerKeywordBombCommands({ cmd, game, logger: testLogger });
+
+    const missingMember = createSession({ memberOpenid: "" });
+    await cmd.dispatch("keyword-bomb-answer 秘密", missingMember.session);
+    assertTextReply(missingMember.replies, "无法识别");
+    assert.equal(muteCalls.length, 0);
+    assert.notEqual(await store.get(GROUP_ID), undefined);
+
+    const muteFailure = createSession({ memberOpenid: "member-fail" });
+    await cmd.dispatch("keyword-bomb-answer 错误", muteFailure.session);
+    assertTextReply(muteFailure.replies, "禁言失败");
+    assert.equal(muteCalls.length, 1);
+    assert.notEqual(await store.get(GROUP_ID), undefined);
+}
+
 async function main(): Promise<void> {
     testMessages();
     const { db, store } = await createStore();
     await testGame(store);
     await testCommands(store);
+    await testCorrectFallback(store);
+    await testStartFallbacks(store);
+    await testMissingMemberAndMuteFailure(store);
     await testMuteFailure(store);
     await db.destroy();
     console.log("keyword-bomb game smoke test passed");

@@ -589,6 +589,7 @@ export default definePlugin({
 | `/keyword-bomb-answer <猜测>` | 提交猜测；猜错禁言 1 分钟，猜中删除配置并关闭游戏 |
 
 - start 不会创建配置或生成答案，需要先通过 `/api/keyword-bomb/:groupId` 或 Dashboard 配置炸弹词。
+- 配置存在即视为猜词炸弹已生效；start 只负责公告和按钮，不是启用/停用开关。
 - 规则会读取当前配置的真实延迟区间与禁言时长，并说明“直接触发炸弹词会延迟禁言”。
 - 按钮点击后自动填充 `/keyword-bomb-answer `，由用户补上猜测词；自定义按钮需要平台权限，Markdown/按钮发送失败时会降级为纯文本规则。
 - 答对后删除该群配置（与 Dashboard 关闭一致），取消等待中的延迟禁言，并清除公告标记。

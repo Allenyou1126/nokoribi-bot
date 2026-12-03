@@ -8,6 +8,7 @@ import { param } from "@/libs/command";
 import type { AnswerGameResult, KeywordBombGame } from "./game";
 import {
     buildCorrectMarkdown,
+    buildPlainCorrect,
     buildPlainRules,
     buildRulesMarkdown,
     buildSubmitAnswerButton,
@@ -98,11 +99,28 @@ async function replyToAnswerResult(
             return;
         }
         case "correct": {
-            await session.reply(
-                segment.markdown(buildCorrectMarkdown(result.keyword))
-            );
+            await replyCorrect(session, result.keyword, logger);
         }
     }
+}
+
+async function replyCorrect(
+    session: CommandSession,
+    keyword: string,
+    logger: Logger
+): Promise<void> {
+    try {
+        await session.reply(
+            segment.markdown(buildCorrectMarkdown(keyword))
+        );
+        return;
+    } catch (error) {
+        logger.warn(
+            "Failed to send keyword bomb congratulations as Markdown; falling back to text.",
+            error instanceof Error ? error.message : String(error)
+        );
+    }
+    await session.reply(buildPlainCorrect(keyword));
 }
 
 /** 注册猜词命令；start 重复执行时静默返回。 */

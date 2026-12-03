@@ -16,6 +16,7 @@ import { initConfig } from "../src/libs/config";
 import { closeDatabase, initDatabase } from "../src/libs/database";
 import { getLogger, setupLogger } from "../src/libs/logger";
 import { registerKeywordBombRoutes } from "../src/plugins/keyword-bomb/api";
+import { KeywordBombGame } from "../src/plugins/keyword-bomb/game";
 import {
     KeywordBombStore,
     registerKeywordBombSchema,
@@ -160,6 +161,13 @@ async function main(): Promise<void> {
 
     const canceled: string[] = [];
     const resetAnnouncements: string[] = [];
+    const game = new KeywordBombGame({
+        store,
+        cancelGroup: (groupId: string) => {
+            canceled.push(groupId);
+        },
+        muteMember: () => Promise.resolve(),
+    });
     registerKeywordBombRoutes(api, {
         store,
         cancelGroup(groupId: string) {
@@ -167,6 +175,7 @@ async function main(): Promise<void> {
         },
         resetAnnouncement(groupId: string) {
             resetAnnouncements.push(groupId);
+            game.resetAnnouncement(groupId);
         },
         logger: getLogger("keyword-bomb-smoke"),
     });
@@ -227,6 +236,8 @@ async function main(): Promise<void> {
     assert.equal(typeof createdConfig.updatedAt, "string");
     assert.deepEqual(canceled, [GROUP_ID]);
     assert.deepEqual(resetAnnouncements, [GROUP_ID]);
+    const startedAfterCreate = await game.start(GROUP_ID);
+    assert.equal(startedAfterCreate.status, "ready");
 
     const fetched = await request(app, configPath, { token: owner.token });
     assertStatus(fetched, 200);
@@ -247,6 +258,8 @@ async function main(): Promise<void> {
     assert.notEqual(updatedConfig.updatedAt, createdConfig.updatedAt);
     assert.deepEqual(canceled, [GROUP_ID, GROUP_ID]);
     assert.deepEqual(resetAnnouncements, [GROUP_ID, GROUP_ID]);
+    const startedAfterUpdate = await game.start(GROUP_ID);
+    assert.equal(startedAfterUpdate.status, "ready");
 
     assertStatus(
         await request(app, configPath, {
@@ -284,6 +297,9 @@ async function main(): Promise<void> {
         }),
         204
     );
+    assert.deepEqual(await game.start(GROUP_ID), {
+        status: "not-configured",
+    });
     assertStatus(await request(app, configPath, { token: owner.token }), 404);
     assertStatus(
         await request(app, configPath, {
@@ -292,6 +308,9 @@ async function main(): Promise<void> {
         }),
         204
     );
+    assert.deepEqual(await game.start(GROUP_ID), {
+        status: "not-configured",
+    });
     assert.deepEqual(canceled, [
         GROUP_ID,
         GROUP_ID,
