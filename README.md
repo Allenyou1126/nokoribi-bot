@@ -400,6 +400,29 @@ export default definePlugin({
 上游的 `/furimg furry|alias|image` 管理命令未迁移：旧版依赖 `super_user`
 上下文，新框架暂未提供超管权限模型；本插件只负责读取现有数据。
 
+### keyword-mute
+
+按群配置监听群消息：命中关键词后随机等待一段时间，再禁言发送者。
+
+- 只有 `keyword_mute_groups` 表中存在对应配置行的群才会生效；配置行存在即视为白名单与启用状态。
+- 所有会进入命令分发流程的消息都会被忽略：群聊 @ 消息，以及群聊中以 `/` 开头且内容非空的普通消息。其余群消息才会参与关键词检测。
+- 关键词保存在 `keywords` 列，内容为 JSON 字符串数组，采用大小写不敏感的子串匹配。
+- 命中后随机等待 `delay_min_seconds`–`delay_max_seconds` 秒，再禁言 `mute_seconds` 秒；群主/管理员不会被禁言。
+- 同一群同一成员在等待期间只调度一次；待执行任务仅保存在内存中，进程重启会丢失。
+- 本插件不注册聊天命令，也不提供 HTTP 管理路由；后续管理 API 可以复用 `KeywordMuteStore` 的 `get` / `upsert` / `remove` 方法。
+
+配置表 `keyword_mute_groups`：
+
+| 列 | 说明 |
+| --- | --- |
+| `group_id` | QQ 群 `group_openid`，主键 |
+| `keywords` | JSON 字符串数组，例如 `["广告","加群"]` |
+| `delay_min_seconds` / `delay_max_seconds` | 随机延时区间，默认 5–15 秒，允许 0–3600 秒 |
+| `mute_seconds` | 禁言时长，默认 600 秒，允许 1–2592000 秒 |
+| `created_at` / `updated_at` | ISO 时间 |
+
+单群最多 200 个关键词，单个关键词最多 100 字符。运行前提：机器人已开启群内全部消息接收，并且是群管理员、具备群成员禁言接口权限。
+
 ## Bot 消息与命令
 
 插件与框架统一使用上游 `qq-official-bot` 的消息段能力，本项目不再自定义
