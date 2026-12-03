@@ -11,7 +11,6 @@ import type { Furry, FurryImage } from "./types";
 const FURIMG_SCHEMA = "furimg";
 const FURIMG_MIGRATION = "001_create_furimg_tables";
 const IMAGE_DIRECTORY = "furimg";
-const MEMORY_DATABASE = ":memory:";
 
 /** 已确认存在且可读取的图片。 */
 export type ResolvedImage = {
@@ -55,14 +54,8 @@ function pickRandom<T>(items: readonly T[]): T | undefined {
  *
  * `:memory:` 数据库没有实际目录，退回配置目录下的 `data/furimg`。
  */
-export function resolveImageRoot(
-    databaseFile: string,
-    configDir: string
-): string {
-    if (databaseFile === MEMORY_DATABASE) {
-        return path.resolve(configDir, "data", IMAGE_DIRECTORY);
-    }
-    return path.resolve(path.dirname(databaseFile), IMAGE_DIRECTORY);
+export function resolveImageRoot(configDir: string): string {
+    return path.resolve(configDir, "data", IMAGE_DIRECTORY);
 }
 
 /**

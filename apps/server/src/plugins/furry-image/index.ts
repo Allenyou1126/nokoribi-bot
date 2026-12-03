@@ -55,7 +55,7 @@ async function replyRandomImage(
 export default definePlugin({
     id: "furry-image",
     async setup({ bot, cmd, db, logger }) {
-        const imageRoot = resolveImageRoot(db.file, getConfigDir());
+        const imageRoot = resolveImageRoot(getConfigDir());
         registerFurryImageSchema(db.schemas);
         const store = new FurryImageStore(db.db, imageRoot);
         await store.ensureImageRoot();
