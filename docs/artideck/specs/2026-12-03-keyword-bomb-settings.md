@@ -75,3 +75,11 @@
 - 已知群表会随机器人见到的群增长，后续需要清理/上限策略。
 - 开关关闭直接 DELETE 配置，属于破坏性操作；实现时需要确认弹窗。
 - 没有自动化测试框架；验证以类型检查、构建和浏览器/手工 API 为主。
+
+## 实现结论
+
+- 后端：`5d4fe62` 新增 `keyword_bomb_known_groups` 记录、`GET /api/keyword-bomb/groups`，逐群权限过滤与并发查询；群名通过 `bot.getGroupInfo` 补齐，失败保留旧名。
+- 前端：`700e2c6` 新增 `/keyword-bomb` 页面、导航和 API 客户端；`8214343` 修复新群关闭态无法先开启的问题。
+- 已验证：`pnpm typecheck`、`pnpm lint`、`pnpm build` 通过；浏览器 mock 验证 1280/390 的正常、关闭、无权限、空态和关闭确认。
+- 未验证：真实 QQ 群消息触发 known groups、`getGroupInfo` 白名单能力、真实 Token 下的 groups API 过滤；本地没有可用群/Bot 会话。
+- 已知：Dashboard bundle 约 571 KB（gzip 约 178 KB），仍触发 Vite 500 KB 提示；没有自动化测试框架。
