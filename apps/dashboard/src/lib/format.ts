@@ -50,3 +50,43 @@ export function formatExpiry(isoTime: string | null): string {
     }
     return date.toLocaleDateString("zh-CN");
 }
+
+/** 本地日期（YYYY-MM-DD），用于加入时间与 Token 有效期。 */
+export function formatDate(isoTime: string | null): string {
+    if (isoTime === null) {
+        return "—";
+    }
+    const date = new Date(isoTime);
+    if (Number.isNaN(date.getTime())) {
+        return "—";
+    }
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${date.getFullYear()}-${month}-${day}`;
+}
+
+const RELATIVE_TIME_UNITS = [
+    { milliseconds: 86_400_000, label: "天" },
+    { milliseconds: 3_600_000, label: "小时" },
+    { milliseconds: 60_000, label: "分钟" },
+] as const;
+
+/** 相对时间；null 表示从未使用，超过 7 天回退到日期。 */
+export function formatRelativeTime(isoTime: string | null): string {
+    if (isoTime === null) {
+        return "从未";
+    }
+    const time = Date.parse(isoTime);
+    if (!Number.isFinite(time)) {
+        return "—";
+    }
+    const diff = Date.now() - time;
+    if (diff < 0 || diff >= 7 * 86_400_000) {
+        return formatDate(isoTime);
+    }
+    const unit = RELATIVE_TIME_UNITS.find((item) => diff >= item.milliseconds);
+    if (unit === undefined) {
+        return "刚刚";
+    }
+    return `${Math.floor(diff / unit.milliseconds)} ${unit.label}前`;
+}

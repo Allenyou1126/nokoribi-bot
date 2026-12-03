@@ -1,8 +1,17 @@
+/* oxlint-disable max-lines, import/max-dependencies -- 布局集中管理导航、顶栏与响应式骨架，拆分会重复传递健康状态与导航开关 */
 import { useMediaQuery } from "@mantine/hooks";
-import { Bomb, LayoutDashboard, Menu, PawPrint, UserCheck } from "lucide-react";
+import {
+    Bomb,
+    LayoutDashboard,
+    Menu,
+    PawPrint,
+    UserCheck,
+    Users,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
+import { capabilitiesFor } from "@/auth/permissions";
 import { useAuth } from "@/auth/useAuth";
 import { ProfileMenu } from "@/components/ProfileMenu";
 import { StatusChip } from "@/components/StatusChip";
@@ -21,6 +30,9 @@ type AuthedUser = NonNullable<ReturnType<typeof useAuth>["user"]>;
 function pageLabel(pathname: string): string {
     if (pathname === "/") {
         return "概览";
+    }
+    if (pathname === "/users") {
+        return "用户与角色";
     }
     if (pathname === "/keyword-bomb") {
         return "猜词炸弹";
@@ -99,6 +111,7 @@ type RailProps = {
 
 function Rail({ user, state, closeNav, inert }: RailProps) {
     const online = state.status === "online" ? state.data : undefined;
+    const { canReadUsers } = capabilitiesFor(user, user.roles);
 
     return (
         <aside
@@ -118,6 +131,20 @@ function Rail({ user, state, closeNav, inert }: RailProps) {
                     />
                     <span className="rail__label">概览</span>
                 </NavLink>
+                {canReadUsers ? (
+                    <NavLink
+                        className="rail__link"
+                        to="/users"
+                        onClick={closeNav}
+                    >
+                        <Users
+                            className="rail__icon"
+                            size={18}
+                            strokeWidth={1.8}
+                        />
+                        <span className="rail__label">用户与角色</span>
+                    </NavLink>
+                ) : null}
                 <NavLink
                     className="rail__link"
                     to="/furry-image"

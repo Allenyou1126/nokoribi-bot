@@ -19,6 +19,7 @@ import "@/styles/shell.css";
 import "@/styles/keyword-bomb.css";
 import "@/styles/furry-image.css";
 import "@/styles/join-approval.css";
+import "@/styles/users.css";
 
 const colorSchemeManager = localStorageColorSchemeManager({
     key: "nokoribi.color-scheme.v1",

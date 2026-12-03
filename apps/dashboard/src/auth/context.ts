@@ -13,6 +13,7 @@ export type AuthContextValue = {
     readonly logout: () => void;
     readonly revoke: () => Promise<void>;
     readonly refresh: () => Promise<void>;
+    readonly reloadSession: () => Promise<void>;
 };
 
 export type AuthState =

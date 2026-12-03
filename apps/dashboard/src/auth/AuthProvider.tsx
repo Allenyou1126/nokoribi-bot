@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import {
     AUTH_TOKEN_STORAGE_KEY,
+    ApiError,
     clearStoredToken,
     getStoredToken,
     loginWithToken,
@@ -31,20 +32,32 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setState({ status: "anonymous" });
     }, []);
 
-    const refresh = useCallback(async () => {
+    const reloadSession = useCallback(async () => {
         const token = getStoredToken();
         if (token === null) {
             applyAnonymous();
-            return;
+            throw new Error("Token missing");
         }
         try {
             const session = await restoreSession(token);
             applySession(session);
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 401) {
+                clearStoredToken();
+                applyAnonymous();
+            }
+            throw error;
+        }
+    }, [applyAnonymous, applySession]);
+
+    const refresh = useCallback(async () => {
+        try {
+            await reloadSession();
         } catch {
             clearStoredToken();
             applyAnonymous();
         }
-    }, [applyAnonymous, applySession]);
+    }, [applyAnonymous, reloadSession]);
 
     const login = useCallback(
         async (token: string) => {
@@ -107,6 +120,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 logout,
                 revoke,
                 refresh,
+                reloadSession,
             };
         }
         return {
@@ -118,8 +132,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
             logout,
             revoke,
             refresh,
+            reloadSession,
         };
-    }, [login, logout, refresh, revoke, state]);
+    }, [login, logout, refresh, reloadSession, revoke, state]);
 
     return (
         <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

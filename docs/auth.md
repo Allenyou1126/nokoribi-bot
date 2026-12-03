@@ -1,10 +1,10 @@
 # 认证与授权设计：Token-only
 
-> 状态：已实现（2026-12-03）
+> 状态：已实现（2026-12-04，含 Dashboard 用户与角色页）
 >
-> 范围：移除 OIDC；QQ 私聊签发 Token；Dashboard 输入 Token 登录；API 使用 Bearer；用户 Role 与群权限两种守卫。
+> 范围：移除 OIDC；QQ 私聊签发 Token；Dashboard 输入 Token 登录；API 使用 Bearer；用户 Role 与群权限两种守卫；Dashboard 用户与角色管理页。
 >
-> 实现位置：`apps/server/src/libs/auth/`、`apps/dashboard/src/auth/`。
+> 实现位置：`apps/server/src/libs/auth/`、`apps/dashboard/src/auth/`、`apps/dashboard/src/pages/UsersPage.tsx`。
 
 ## 1. 目标
 
@@ -23,7 +23,7 @@
 - 不做一人多 Token、按设备签发 Token。
 - 不做 token scope；权限由 Role 与群权限表达。
 - 不做多实例共享缓存；当前按单实例 SQLite 设计。
-- 不做完整的用户管理 UI；首批只提供管理 API。
+- 不做用户创建/删除、按 openid 预创建用户或多 Token；Dashboard 只管理已有用户的角色与 SuperUser。
 - 不做 QQ 群号到 `group_openid` 的解析。
 
 ## 3. 术语
@@ -226,6 +226,15 @@ QQ 用户 (app_id + openid)
 - XSS 可读取 Token：增加 CSP、不引入第三方脚本、不把 Token 放入 URL 或日志。
 - 生产必须 HTTPS。
 
+### 8.7 用户与角色管理页
+
+- 路由 `/users`；导航入口仅对 SuperUser 或 `auth-user-read` 显示；无权限直接访问时显示「权限不足」门禁。
+- 页面展示用户、角色、Token hint、创建/最近使用与用户/角色/超级用户统计；支持搜索与角色筛选。
+- 角色编辑：SuperUser 或 `auth-role-manage`；整体替换 `PUT /api/auth/users/:id/roles`。角色名允许自由输入，建议来自 `/api/auth/roles` 与已加载用户角色并集，页面不硬编码角色词典。
+- SuperUser 编辑：SuperUser 或 `auth-superuser-manage`；最后一个 SuperUser 的取消按钮禁用，服务端仍以 409 `cannot_remove_last_superuser` 兜底。
+- 自身角色/SuperUser 变更保存后刷新 AuthContext；失去读权限时页面进入门禁。
+- 403/404/409 与网络错误有明确反馈；筛选无结果使用居中空状态；门禁与错误文案不暴露接口路径或内部角色细节。
+
 ## 9. API 鉴权
 
 ### 9.1 认证是显式 opt-in
@@ -379,7 +388,7 @@ api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 - 拒绝取消最后一个 super user：返回 409 `cannot_remove_last_superuser`。
 - 返回脱敏 openid（`openidHint`），不返回 Token 或 hash。
 - 角色名允许任意小写字符串；管理角色使用 `auth-*` 前缀；不存在单独的 `admin` role。
-- 首批只做管理 API；Dashboard 用户/角色管理页作为后续。
+- 管理 API 与 Dashboard 用户与角色页均已实现；页面入口与编辑能力按上述细粒度角色控制，SuperUser 直接绕过。
 
 ## 11. OIDC 清理
 
@@ -436,6 +445,14 @@ api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 | 未加 `tokenAuth()` 的 API                      | 无 Token 200（默认公开）                           |
 | 显式 `tokenAuth()` 的 API                      | 无 Token 401                                       |
 | 漏加 `tokenAuth()` 但使用 `requireRole`        | 401 + 缺少 tokenAuth 警告                          |
+| Dashboard `/users` 有读权限                    | 显示用户、角色、Token hint、最近使用与统计         |
+| Dashboard `/users` 无 `auth-user-read`         | 导航不显示；直接访问显示「权限不足」门禁           |
+| Dashboard `/users` 仅读                        | 无角色编辑与 SuperUser 操作；弹窗为只读            |
+| Dashboard `/users` 角色/SuperUser 编辑         | 按 `auth-role-manage` / `auth-superuser-manage`    |
+| Dashboard `/users` 最后一个 SuperUser          | 取消按钮禁用；API 409                              |
+| Dashboard `/users` 筛选无结果                  | 居中空状态；清除筛选恢复列表                       |
+| Dashboard `/users` 请求失败                    | 「请求 API 失败，请稍后重试。」；无内部路径        |
+| Dashboard `/users` 自身权限变更                | 保存后刷新会话；失去读权限时进入门禁               |
 | OIDC 清理                                      | 无 `@hono/oidc-auth` / `oidc` 配置；旧路由 404     |
 | 构建                                           | `pnpm typecheck` / `pnpm lint` / `pnpm build` 通过 |
 
@@ -447,7 +464,7 @@ api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 1. **基础认证**：auth 表迁移、Token 服务与命令、路由级 `tokenAuth` 与 `openId` 上下文、移除 OIDC、修 `withBot` 顺序。
 2. **角色与登录**：首个 super user 引导、角色管理 API、Dashboard `/login` 与 AuthContext。
 3. **群权限**：`GroupPermission` 枚举、`requireGroupPermission` 的 path/query/body 变体、缓存、fail closed。
-4. **Dashboard 角色感知**：按 roles 隐藏管理入口；用户/角色管理页（可选）。
+4. **Dashboard 角色感知与管理页**：按能力隐藏管理入口；`/users` 用户与角色管理页（已实现）。
 5. **收尾**：Nix/README、OIDC 清理清单、验证矩阵、提交。
 
 ## 15. 待定与风险
@@ -455,6 +472,6 @@ api.get("/admin/users", tokenAuth(), requireRole("auth-user-read"), handler);
 - `user_openid` 与 `member_openid` 是否同值：按实测；不等则启用 `auth_group_members` 与 `/bindgroup`。
 - QQ 群成员信息 API 的权限/白名单：需实测；不可用则群权限守卫无法工作。
 - 角色名是否固定：管理角色固定为 `auth-*`；其他角色允许任意小写字符串。
-- Dashboard 用户/角色管理页是否首批实现：当前只做管理 API。
+- Dashboard 用户与角色页已实现；用户创建/删除、分页与审计仍待后续。
 - Token TTL 与命令名：默认 90 天、`/token` 命令族；实现前可调整。
 - 多实例缓存与审计事件表：后续。

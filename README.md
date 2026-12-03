@@ -5,7 +5,7 @@
 仓库以 pnpm workspace 的 Monorepo 形式管理两个应用：
 
 - `apps/server`：Hono HTTP 服务与 Bot 运行时
-- `apps/dashboard`：Vite + React + React Router 的 SPA Dashboard（当前为占位页面）
+- `apps/dashboard`：Vite + React + React Router 的 SPA Dashboard
 
 ## 依赖
 
@@ -380,6 +380,12 @@ GET /api/health
 
 - Dashboard 在 `/login` 输入 Token，校验成功后保存到 `localStorage`；收到 401
   会清除本地 Token 并回到登录页。
+- Dashboard 的「用户与角色」页（`/users`）：
+  - 导航入口仅对 SuperUser 或 `auth-user-read` 显示；无权限直接访问时提示权限不足。
+  - 查看用户、角色、Token hint 与最近使用；支持搜索与角色筛选。
+  - 角色编辑需要 SuperUser 或 `auth-role-manage`；SuperUser 编辑需要 SuperUser 或
+    `auth-superuser-manage`。
+  - 角色候选来自 `/api/auth/roles` 与已加载用户角色并集；页面不硬编码角色词典。
 
 ### 角色与群权限守卫
 
