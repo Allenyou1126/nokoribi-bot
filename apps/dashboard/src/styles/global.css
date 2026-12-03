@@ -661,6 +661,12 @@ button {
     white-space: nowrap;
 }
 
+.account__super {
+    margin-right: 0.35rem;
+    color: var(--ember-400);
+    font-weight: 600;
+}
+
 .account__actions {
     display: flex;
     flex-direction: column;

@@ -69,7 +69,17 @@ export function AppLayout() {
                             >
                                 {user.openidHint}
                             </span>
-                            <span className="account__roles">{roleLabel}</span>
+                            <span className="account__roles">
+                                {user.superUser ? (
+                                    <span
+                                        className="account__super"
+                                        title="跳过所有权限校验"
+                                    >
+                                        super
+                                    </span>
+                                ) : undefined}
+                                {roleLabel}
+                            </span>
                         </div>
                         <div className="account__actions">
                             <button

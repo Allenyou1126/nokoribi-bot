@@ -25,6 +25,7 @@ export type AuthUser = {
     appId: string;
     openidHint: string;
     source: string;
+    superUser: boolean;
     roles: string[];
 };
 
