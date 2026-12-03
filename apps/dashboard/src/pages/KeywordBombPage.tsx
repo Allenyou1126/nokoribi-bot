@@ -320,11 +320,6 @@ export function KeywordBombPage() {
         if (selectedGroupId === "" || busy) {
             return;
         }
-        const error = validate(form);
-        if (error !== null) {
-            notifications.show({ title: "无法开启", message: error, color: "red" });
-            return;
-        }
         setBusy(true);
         try {
             const saved = await saveKeywordBombConfig(selectedGroupId, form);
