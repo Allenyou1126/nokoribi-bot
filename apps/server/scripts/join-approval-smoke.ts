@@ -36,6 +36,7 @@ import type { JoinApprovalConfig } from "../src/plugins/join-approval/types";
 import { api } from "../src/routes/api";
 
 const APP_ID = "test-app";
+const FAILING_GROUP_ID = "failing-group-openid-123";
 const GROUP_ID = "group-openid";
 const MEMBER_OPENID = "member-openid";
 const OWNER_OPENID = "owner-openid";
@@ -61,6 +62,11 @@ type GroupPayload = {
     readonly updatedAt: string;
 };
 
+type GroupsResponse = {
+    readonly groups: GroupPayload[];
+    readonly permissionErrors: number;
+};
+
 type RequestOptions = {
     readonly method?: string;
     readonly token?: string;
@@ -81,6 +87,9 @@ function createFakeBot(): {
     const groupInfoCalls: string[] = [];
     const bot = {
         getGroupMemberInfo(groupId: string, memberId: string) {
+            if (groupId === FAILING_GROUP_ID) {
+                throw new Error("permission query failed");
+            }
             return {
                 member_openid: memberId,
                 username: memberId,
@@ -94,9 +103,11 @@ function createFakeBot(): {
             if (groupId === UNKNOWN_GROUP_ID) {
                 throw new Error("group info unavailable");
             }
+            const groupName =
+                groupId === FAILING_GROUP_ID ? "失败群" : "测试群";
             return {
                 group_openid: groupId,
-                group_name: "测试群",
+                group_name: groupName,
                 group_finger_memo: "",
                 group_class_text: "",
                 group_tags: [],
@@ -422,6 +433,7 @@ async function testApiProcessorDirectory(): Promise<void> {
             1
         );
         await directory.observe(UNKNOWN_GROUP_ID);
+        await directory.observe(FAILING_GROUP_ID);
 
         const known = await directory.list();
         assert.equal(
@@ -431,6 +443,10 @@ async function testApiProcessorDirectory(): Promise<void> {
         assert.equal(
             known.find((row) => row.group_id === UNKNOWN_GROUP_ID)?.group_name,
             null
+        );
+        assert.equal(
+            known.find((row) => row.group_id === FAILING_GROUP_ID)?.group_name,
+            "失败群"
         );
 
         const configPath = `/api/join-approval/${GROUP_ID}`;
@@ -528,6 +544,52 @@ async function testApiProcessorDirectory(): Promise<void> {
             400
         );
 
+        const conflictBaseResponse = await request(app, configPath, {
+            token: owner.token,
+        });
+        assertStatus(conflictBaseResponse, 200);
+        const conflictBase =
+            await readJson<JoinApprovalConfig>(conflictBaseResponse);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 5);
+        });
+
+        const firstConflictSave = await request(app, configPath, {
+            method: "PUT",
+            token: owner.token,
+            body: {
+                enabled: false,
+                expectedUpdatedAt: conflictBase.updatedAt,
+            },
+        });
+        assertStatus(firstConflictSave, 200);
+        const firstConflictConfig =
+            await readJson<JoinApprovalConfig>(firstConflictSave);
+
+        assertStatus(
+            await request(app, configPath, {
+                method: "PUT",
+                token: owner.token,
+                body: {
+                    enabled: true,
+                    expectedUpdatedAt: conflictBase.updatedAt,
+                },
+            }),
+            409
+        );
+
+        const currentConflictSave = await request(app, configPath, {
+            method: "PUT",
+            token: owner.token,
+            body: {
+                enabled: true,
+                expectedUpdatedAt: firstConflictConfig.updatedAt,
+            },
+        });
+        assertStatus(currentConflictSave, 200);
+        const currentConflictConfig =
+            await readJson<JoinApprovalConfig>(currentConflictSave);
+
         const off = await request(app, configPath, {
             method: "PUT",
             token: owner.token,
@@ -535,6 +597,7 @@ async function testApiProcessorDirectory(): Promise<void> {
                 enabled: false,
                 keywordsEnabled: false,
                 keywords: [],
+                expectedUpdatedAt: currentConflictConfig.updatedAt,
             },
         });
         assertStatus(off, 200);
@@ -549,11 +612,11 @@ async function testApiProcessorDirectory(): Promise<void> {
             { token: owner.token }
         );
         assertStatus(ownerGroupsResponse, 200);
-        const ownerGroupsBody = await readJson<{ groups: GroupPayload[] }>(
-            ownerGroupsResponse
-        );
+        const ownerGroupsBody =
+            await readJson<GroupsResponse>(ownerGroupsResponse);
         const ownerGroups = ownerGroupsBody.groups;
         assert.equal(ownerGroups.length, 1);
+        assert.equal(ownerGroupsBody.permissionErrors, 1);
         assert.equal(ownerGroups[0].groupId, GROUP_ID);
         assert.equal(ownerGroups[0].name, "测试群");
         assert.equal(ownerGroups[0].configured, true);
@@ -565,10 +628,10 @@ async function testApiProcessorDirectory(): Promise<void> {
             { token: member.token }
         );
         assertStatus(memberGroupsResponse, 200);
-        const memberGroupsBody = await readJson<{ groups: GroupPayload[] }>(
-            memberGroupsResponse
-        );
+        const memberGroupsBody =
+            await readJson<GroupsResponse>(memberGroupsResponse);
         assert.deepEqual(memberGroupsBody.groups, []);
+        assert.equal(memberGroupsBody.permissionErrors, 1);
 
         const superGroupsResponse = await request(
             app,
@@ -576,11 +639,16 @@ async function testApiProcessorDirectory(): Promise<void> {
             { token: superUser.token }
         );
         assertStatus(superGroupsResponse, 200);
-        const superGroupsBody = await readJson<{ groups: GroupPayload[] }>(
-            superGroupsResponse
-        );
+        const superGroupsBody =
+            await readJson<GroupsResponse>(superGroupsResponse);
         const superGroups = superGroupsBody.groups;
-        assert.equal(superGroups.length, 2);
+        assert.equal(superGroupsBody.permissionErrors, 0);
+        assert.equal(superGroups.length, 3);
+        const failingGroup = superGroups.find(
+            (group) => group.groupId === FAILING_GROUP_ID
+        );
+        assert.equal(failingGroup?.name, "失败群");
+        assert.equal(failingGroup?.configured, false);
         const unknownGroup = superGroups.find(
             (group) => group.groupId === UNKNOWN_GROUP_ID
         );

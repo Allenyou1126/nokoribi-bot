@@ -20,7 +20,11 @@ import {
     fetchJoinApprovalGroups,
     saveJoinApprovalConfig,
 } from "@/lib/api";
-import type { JoinApprovalConfig, JoinApprovalGroup } from "@/lib/api";
+import type {
+    JoinApprovalConfig,
+    JoinApprovalConfigInput,
+    JoinApprovalGroup,
+} from "@/lib/api";
 
 const MAX_KEYWORDS = 200;
 const MAX_KEYWORD_LENGTH = 100;
@@ -148,9 +152,11 @@ export function JoinApprovalPage() {
         "loading" | "ready" | "error"
     >("loading");
     const [groupsError, setGroupsError] = useState<string | null>(null);
+    const [permissionErrors, setPermissionErrors] = useState(0);
     const [selectedGroupId, setSelectedGroupId] = useState("");
     const [configState, setConfigState] = useState<ConfigState>("idle");
     const [configError, setConfigError] = useState<string | null>(null);
+    const [configUpdatedAt, setConfigUpdatedAt] = useState<string | null>(null);
     const [form, setForm] = useState<JoinApprovalForm>(DEFAULT_FORM);
     const [keywordInput, setKeywordInput] = useState("");
     const [busy, setBusy] = useState(false);
@@ -175,15 +181,17 @@ export function JoinApprovalPage() {
     const loadGroups = useCallback(async () => {
         setGroupsState("loading");
         setGroupsError(null);
+        setPermissionErrors(0);
         try {
-            const list = await fetchJoinApprovalGroups();
-            setGroups(list);
+            const data = await fetchJoinApprovalGroups();
+            setGroups(data.groups);
+            setPermissionErrors(data.permissionErrors);
             setGroupsState("ready");
             setSelectedGroupId((current) =>
                 current !== "" &&
-                list.some((group) => group.groupId === current)
+                data.groups.some((group) => group.groupId === current)
                     ? current
-                    : (list[0]?.groupId ?? "")
+                    : (data.groups[0]?.groupId ?? "")
             );
         } catch (error) {
             setGroupsState("error");
@@ -206,6 +214,7 @@ export function JoinApprovalPage() {
         let active = true;
         setConfigState("loading");
         setConfigError(null);
+        setConfigUpdatedAt(null);
         fetchJoinApprovalConfig(selectedGroupId)
             .then((config) => {
                 if (!active) {
@@ -213,10 +222,12 @@ export function JoinApprovalPage() {
                 }
                 if (config === null) {
                     setForm(DEFAULT_FORM);
+                    setConfigUpdatedAt(null);
                     setConfigState("unconfigured");
                     return null;
                 }
                 setForm(toForm(config));
+                setConfigUpdatedAt(config.updatedAt);
                 setConfigState(config.enabled ? "enabled" : "disabled");
                 return null;
             })
@@ -341,32 +352,51 @@ export function JoinApprovalPage() {
         []
     );
 
-    const saveConfig = useCallback(
-        async (enabled: boolean) => {
+    const putConfig = useCallback(
+        // oxlint-disable-next-line eslint/max-statements -- 保存集中处理成功、403、409 与普通错误
+        async (
+            input: JoinApprovalConfigInput,
+            successTitle: string,
+            successMessage: string
+        ) => {
             if (selectedGroupId === "" || busy) {
                 return;
             }
             setBusy(true);
             try {
                 const saved = await saveJoinApprovalConfig(selectedGroupId, {
-                    ...form,
-                    enabled,
+                    ...input,
+                    expectedUpdatedAt: configUpdatedAt ?? undefined,
                 });
                 setForm(toForm(saved));
+                setConfigUpdatedAt(saved.updatedAt);
                 setConfigState(saved.enabled ? "enabled" : "disabled");
                 notifications.show({
-                    title: saved.enabled ? "自动审批已开启" : "自动审批已关闭",
-                    message: saved.enabled
-                        ? "满足关键词条件的申请会自动通过。"
-                        : "条件已保留，开启后生效。",
+                    title: successTitle,
+                    message: successMessage,
                     color: "teal",
                 });
             } catch (error) {
                 if (error instanceof ApiError && error.status === 403) {
                     setConfigState("denied");
+                    notifications.show({
+                        title: "没有访问权限",
+                        message: "只有群主或管理员可以修改这个群的自动审批。",
+                        color: "red",
+                    });
+                    return;
+                }
+                if (error instanceof ApiError && error.status === 409) {
+                    notifications.show({
+                        title: "配置已被其他管理员修改",
+                        message: "正在重新读取最新配置，请确认后再保存。",
+                        color: "yellow",
+                    });
+                    setConfigRetry((current) => current + 1);
+                    return;
                 }
                 notifications.show({
-                    title: enabled ? "无法开启自动审批" : "保存失败",
+                    title: "保存失败",
                     message:
                         error instanceof ApiError
                             ? error.message
@@ -377,7 +407,7 @@ export function JoinApprovalPage() {
                 setBusy(false);
             }
         },
-        [busy, form, selectedGroupId]
+        [busy, configUpdatedAt, selectedGroupId]
     );
 
     const handleToggle = useCallback(() => {
@@ -391,7 +421,11 @@ export function JoinApprovalPage() {
             return;
         }
         if (configState === "enabled") {
-            void saveConfig(false);
+            void putConfig(
+                { enabled: false },
+                "自动审批已关闭",
+                "条件已保留，开启后生效。"
+            );
             return;
         }
         if (!activeForm) {
@@ -402,15 +436,18 @@ export function JoinApprovalPage() {
             });
             return;
         }
-        void saveConfig(true);
-    }, [activeForm, busy, configState, saveConfig]);
+        void putConfig(
+            { enabled: true },
+            "自动审批已开启",
+            "满足关键词条件的申请会自动通过。"
+        );
+    }, [activeForm, busy, configState, putConfig]);
 
     const handleSave = useCallback(() => {
         if (busy) {
             return;
         }
-        const enabled = configState === "enabled";
-        if (enabled && !activeForm) {
+        if (configState === "enabled" && !activeForm) {
             notifications.show({
                 title: "无法保存",
                 message: "开启状态下至少需要启用关键词条件并有一个关键词。",
@@ -418,8 +455,15 @@ export function JoinApprovalPage() {
             });
             return;
         }
-        void saveConfig(enabled);
-    }, [activeForm, busy, configState, saveConfig]);
+        void putConfig(
+            {
+                keywordsEnabled: form.keywordsEnabled,
+                keywords: form.keywords,
+            },
+            "设置已保存",
+            "新的审批条件已经生效。"
+        );
+    }, [activeForm, busy, configState, form, putConfig]);
 
     return (
         <>
@@ -442,6 +486,18 @@ export function JoinApprovalPage() {
                     </button>
                 </div>
             </div>
+
+            {groupsState === "ready" && permissionErrors > 0 ? (
+                <div className="ja-top-warning">
+                    <div className="ja-banner ja-banner--warn">
+                        <CircleAlert size={15} strokeWidth={1.8} />
+                        <span>
+                            {permissionErrors}
+                            个群的权限读取失败，列表可能不完整；请刷新重试。
+                        </span>
+                    </div>
+                </div>
+            ) : null}
 
             {groupsState === "loading" ? (
                 <output className="ja-status-text">正在加载可管理的群…</output>

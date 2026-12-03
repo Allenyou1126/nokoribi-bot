@@ -35,6 +35,8 @@ export type JoinApprovalConfigInput = {
     readonly enabled?: boolean;
     readonly keywordsEnabled?: boolean;
     readonly keywords?: readonly string[];
+    /** 客户端读取到的 updatedAt；用于并发保存的 409 校验。 */
+    readonly expectedUpdatedAt?: string;
 };
 
 /** 新建群配置时的默认值。 */

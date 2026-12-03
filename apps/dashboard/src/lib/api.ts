@@ -274,6 +274,7 @@ export type JoinApprovalGroup = {
 
 export type JoinApprovalGroupsResponse = {
     groups: JoinApprovalGroup[];
+    permissionErrors: number;
 };
 
 export type JoinApprovalConfig = {
@@ -289,17 +290,17 @@ export type JoinApprovalConfigInput = {
     enabled?: boolean;
     keywordsEnabled?: boolean;
     keywords?: string[];
+    expectedUpdatedAt?: string;
 };
 
 export async function fetchJoinApprovalGroups(
     signal?: AbortSignal
-): Promise<JoinApprovalGroup[]> {
+): Promise<JoinApprovalGroupsResponse> {
     const response = await apiFetch("/api/join-approval/groups", { signal });
     if (!response.ok) {
         throw new ApiError(response.status, errorMessage(response));
     }
-    const data = (await response.json()) as JoinApprovalGroupsResponse;
-    return data.groups;
+    return (await response.json()) as JoinApprovalGroupsResponse;
 }
 
 export async function fetchJoinApprovalConfig(

@@ -1,11 +1,13 @@
 export { registerAuthCommands } from "./commands";
 export {
     getGroupPermission,
+    getGroupPermissionQuery,
     GroupPermission,
     requireGroupPermission,
 } from "./group-permission";
 export type {
     GroupIdSource,
+    GroupPermissionQuery,
     RequireGroupPermissionOptions,
 } from "./group-permission";
 export { requireAllRoles, requireRole, tokenAuth } from "./middleware";

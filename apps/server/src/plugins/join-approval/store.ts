@@ -1,8 +1,10 @@
+/* oxlint-disable max-lines -- 配置 schema/迁移、规范化与读写集中在一个插件 store */
+
 import type { Kysely } from "kysely";
 
 import type { DatabaseSchema, SchemaRegistry } from "@/libs/database";
 
-import { JoinApprovalConfigError } from "./errors";
+import { JoinApprovalConfigError, JoinApprovalConflictError } from "./errors";
 import { JOIN_APPROVAL_DEFAULTS, JOIN_APPROVAL_LIMITS } from "./types";
 import type {
     JoinApprovalConfig,
@@ -186,6 +188,29 @@ function normalizeInput(input: {
     };
 }
 
+function mergeInput(
+    input: JoinApprovalConfigInput,
+    existing: JoinApprovalConfig | undefined
+): NormalizedConfig {
+    const enabled =
+        input.enabled ?? existing?.enabled ?? JOIN_APPROVAL_DEFAULTS.enabled;
+    const keywordsEnabled =
+        input.keywordsEnabled ??
+        existing?.keywordsEnabled ??
+        JOIN_APPROVAL_DEFAULTS.keywordsEnabled;
+    const keywords =
+        input.keywords === undefined
+            ? (existing?.keywords ?? [])
+            : normalizeKeywords(input.keywords);
+
+    return normalizeInput({
+        groupId: input.groupId,
+        enabled,
+        keywordsEnabled,
+        keywords,
+    });
+}
+
 /** 群配置的读取与写入；API 与运行时共用。 */
 export class JoinApprovalStore {
     readonly #db: Kysely<DatabaseSchema>;
@@ -207,28 +232,19 @@ export class JoinApprovalStore {
     async upsert(input: JoinApprovalConfigInput): Promise<JoinApprovalConfig> {
         const groupId = normalizeGroupId(input.groupId);
         const existing = await this.get(groupId);
-        const enabled =
-            input.enabled ??
-            existing?.enabled ??
-            JOIN_APPROVAL_DEFAULTS.enabled;
-        const keywordsEnabled =
-            input.keywordsEnabled ??
-            existing?.keywordsEnabled ??
-            JOIN_APPROVAL_DEFAULTS.keywordsEnabled;
-        const keywords =
-            input.keywords === undefined
-                ? (existing?.keywords ?? [])
-                : normalizeKeywords(input.keywords);
-
-        const config = normalizeInput({
-            groupId,
-            enabled,
-            keywordsEnabled,
-            keywords,
-        });
+        if (
+            input.expectedUpdatedAt !== undefined &&
+            (existing === undefined ||
+                existing.updatedAt !== input.expectedUpdatedAt)
+        ) {
+            throw new JoinApprovalConflictError();
+        }
+        const config = mergeInput(input, existing);
         const now = new Date().toISOString();
         const createdAt = existing?.createdAt ?? now;
-        await this.#write(config, createdAt, now);
+        await (input.expectedUpdatedAt === undefined
+            ? this.#write(config, createdAt, now)
+            : this.#update(config, input.expectedUpdatedAt, now));
 
         const saved = await this.get(groupId);
         if (saved === undefined) {
@@ -264,5 +280,27 @@ export class JoinApprovalStore {
                 })
             )
             .execute();
+    }
+
+    async #update(
+        config: NormalizedConfig,
+        expectedUpdatedAt: string,
+        updatedAt: string
+    ): Promise<void> {
+        const result = await this.#db
+            .updateTable(GROUPS_TABLE)
+            .set({
+                enabled: config.enabled ? 1 : 0,
+                keywords_enabled: config.keywordsEnabled ? 1 : 0,
+                keywords: JSON.stringify(config.keywords),
+                updated_at: updatedAt,
+            })
+            .where("group_id", "=", config.groupId)
+            .where("updated_at", "=", expectedUpdatedAt)
+            .executeTakeFirst();
+
+        if (result.numUpdatedRows === 0n) {
+            throw new JoinApprovalConflictError();
+        }
     }
 }

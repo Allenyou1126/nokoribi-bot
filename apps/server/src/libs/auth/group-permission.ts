@@ -35,6 +35,11 @@ export type RequireGroupPermissionOptions = {
     readonly mode?: "at-least" | "exact";
 };
 
+/** 权限查询结果；unknown 表示 QQ 接口失败，不能当作“不是管理员”。 */
+export type GroupPermissionQuery =
+    | { readonly status: "ok"; readonly permission: GroupPermission }
+    | { readonly status: "unknown" };
+
 type GroupPermissionCacheEntry = {
     readonly permission: GroupPermission;
     readonly expiresAt: number;
@@ -46,10 +51,7 @@ type GroupPermissionTarget = {
 };
 
 const groupPermissionCache = new Map<string, GroupPermissionCacheEntry>();
-const groupPermissionPending = new Map<
-    string,
-    Promise<GroupPermission | undefined>
->();
+const groupPermissionPending = new Map<string, Promise<GroupPermissionQuery>>();
 
 function toGroupPermission(role: string): GroupPermission | undefined {
     switch (role) {
@@ -101,15 +103,15 @@ async function queryGroupPermission(
     }
 }
 
-async function resolveGroupPermission(
+async function resolveGroupPermissionQuery(
     bot: Bot,
     groupOpenId: string,
     memberOpenId: string
-): Promise<GroupPermission | undefined> {
+): Promise<GroupPermissionQuery> {
     const key = cacheKey(groupOpenId, memberOpenId);
     const cached = groupPermissionCache.get(key);
     if (cached !== undefined && cached.expiresAt > Date.now()) {
-        return cached.permission;
+        return { status: "ok", permission: cached.permission };
     }
     if (cached !== undefined) {
         groupPermissionCache.delete(key);
@@ -120,7 +122,7 @@ async function resolveGroupPermission(
         return pending;
     }
 
-    const request = (async () => {
+    const request = (async (): Promise<GroupPermissionQuery> => {
         const permission = await queryGroupPermission(
             bot,
             groupOpenId,
@@ -131,8 +133,9 @@ async function resolveGroupPermission(
                 permission,
                 expiresAt: Date.now() + GROUP_PERMISSION_CACHE_TTL_MS,
             });
+            return { status: "ok", permission };
         }
-        return permission;
+        return { status: "unknown" };
     })();
     groupPermissionPending.set(key, request);
     try {
@@ -148,7 +151,23 @@ export function getGroupPermission(
     groupOpenId: string,
     memberOpenId: string
 ): Promise<GroupPermission | undefined> {
-    return resolveGroupPermission(bot, groupOpenId, memberOpenId);
+    return resolveGroupPermissionQuery(bot, groupOpenId, memberOpenId).then(
+        (result) => (result.status === "ok" ? result.permission : undefined)
+    );
+}
+
+/**
+ * 读取用户在群内的权限，并区分“无权限”与“查询失败”。
+ *
+ * 逐群过滤的列表接口用它把 QQ 接口失败与真正无权限分开，避免把
+ * 查询失败的管理员群静默丢掉。
+ */
+export function getGroupPermissionQuery(
+    bot: Bot,
+    groupOpenId: string,
+    memberOpenId: string
+): Promise<GroupPermissionQuery> {
+    return resolveGroupPermissionQuery(bot, groupOpenId, memberOpenId);
 }
 
 async function readGroupOpenId(
@@ -221,14 +240,14 @@ export function requireGroupPermission(
             return target;
         }
 
-        const permission = await resolveGroupPermission(
+        const result = await resolveGroupPermissionQuery(
             target.bot,
             target.groupOpenId,
             auth.user.openid
         );
         if (
-            permission === undefined ||
-            !satisfiesPermission(permission, options.min, mode)
+            result.status === "unknown" ||
+            !satisfiesPermission(result.permission, options.min, mode)
         ) {
             return forbidden(c);
         }

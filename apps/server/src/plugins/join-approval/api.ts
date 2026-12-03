@@ -4,7 +4,7 @@ import type { Logger } from "log4js";
 import { z } from "zod";
 
 import {
-    getGroupPermission,
+    getGroupPermissionQuery,
     GroupPermission,
     requireGroupPermission,
     tokenAuth,
@@ -17,7 +17,7 @@ import {
 } from "@/libs/auth/responses";
 
 import type { JoinApprovalDirectory } from "./directory";
-import { JoinApprovalConfigError } from "./errors";
+import { JoinApprovalConfigError, JoinApprovalConflictError } from "./errors";
 import type { JoinApprovalStore } from "./store";
 
 async function mapLimited<T, R>(
@@ -55,6 +55,7 @@ const ConfigUpdateSchema = z.object({
     enabled: z.boolean().optional(),
     keywordsEnabled: z.boolean().optional(),
     keywords: z.array(z.string()).optional(),
+    expectedUpdatedAt: z.string().optional(),
 });
 
 export type JoinApprovalApiDependencies = {
@@ -85,16 +86,21 @@ export function registerJoinApprovalRoutes(
         }
 
         const known = await dependencies.directory.list();
+        let permissionErrors = 0;
         const resolved = await mapLimited(known, 6, async (group) => {
             if (!auth.user.superUser) {
-                const permission = await getGroupPermission(
+                const result = await getGroupPermissionQuery(
                     bot,
                     group.group_id,
                     auth.user.openid
                 );
+                if (result.status === "unknown") {
+                    permissionErrors += 1;
+                    return null;
+                }
                 if (
-                    permission !== GroupPermission.Admin &&
-                    permission !== GroupPermission.Owner
+                    result.permission !== GroupPermission.Admin &&
+                    result.permission !== GroupPermission.Owner
                 ) {
                     return null;
                 }
@@ -112,7 +118,7 @@ export function registerJoinApprovalRoutes(
         });
         const groups = resolved.filter((group) => group !== null);
 
-        return c.json({ groups });
+        return c.json({ groups, permissionErrors });
     });
 
     api.get(BASE_PATH, authenticate, requireGroupAdmin, async (c) => {
@@ -156,6 +162,9 @@ export function registerJoinApprovalRoutes(
             } catch (error) {
                 if (error instanceof JoinApprovalConfigError) {
                     return badRequest(c, error.message);
+                }
+                if (error instanceof JoinApprovalConflictError) {
+                    return c.json({ error: error.message }, 409);
                 }
                 throw error;
             }
