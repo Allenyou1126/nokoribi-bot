@@ -11,6 +11,7 @@ import { loadPlugins } from "@/libs/plugin-loader";
 import type { LoadedPlugin } from "@/libs/plugin-loader";
 
 import { createCommandRegistry } from "./libs/command";
+import { attachCommandDispatcher } from "./libs/command-dispatcher";
 
 // Load config
 await initConfig();
@@ -97,6 +98,13 @@ try {
     }
     process.exit(1);
 }
+
+// Attach command dispatcher after plugins have registered their commands.
+attachCommandDispatcher({
+    bot,
+    cmd: commandRegistry,
+    logger: getLogger("commands"),
+});
 
 // Setup Hono after plugins so plugin-provided API routes are mounted.
 const app = createApp(bot);

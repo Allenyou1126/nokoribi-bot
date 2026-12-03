@@ -29,12 +29,19 @@
  * ```
  */
 
+import type { Sendable } from "qq-official-bot";
+
 const TOKEN_PATTERN = /^\s*(\S+)(?:\s+([\s\S]*))?$/u;
 const WHITESPACE_PATTERN = /\s/u;
 
-/** 命令处理函数可用的最小会话协议。QQ 官方 Bot 的消息事件均满足此签名。 */
+/**
+ * 命令处理函数可用的最小会话协议。QQ 官方 Bot 的消息事件均满足此签名。
+ *
+ * 回复内容使用上游的 `Sendable`，可以用 `segment.text()`、`segment.image()`
+ * 等工厂函数构建文本、消息段或消息段数组。
+ */
 export type CommandSession = {
-    readonly reply: (message: string) => unknown;
+    readonly reply: (message: Sendable) => unknown;
 };
 
 /** 精确触发词。 */

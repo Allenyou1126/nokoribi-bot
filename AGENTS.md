@@ -47,6 +47,8 @@ Nix：
 - `apps/server/src/app.ts`：组装中间件、`/api` 路由与 Dashboard 静态资源
 - `apps/server/src/libs/config.ts`：从 cwd 向上查找 `nokoribi.config.json`，展开 `${VAR}` / `${VAR:-default}` 环境变量模板后用 zod 校验，导出 `AppConfig`
 - `apps/server/src/libs/logger.ts`：配置 log4js 控制台日志并按 `logLevel` 过滤；需在创建 Bot 前调用，SDK 内部日志会复用同一份配置
+- `apps/server/src/libs/command.ts`：链式命令注册表、参数解析与触发匹配
+- `apps/server/src/libs/command-dispatcher.ts`：监听群聊/私聊消息，从文本段提取命令输入并交给命令注册表分发
 - `apps/server/src/libs/plugin.ts`：插件契约（`PluginContext` / `PluginDefinition` / `definePlugin`）
 - `apps/server/src/libs/plugin-loader.ts`：启动时扫描 `src/plugins`（构建后为 `dist/plugins`），动态导入、校验并串行初始化插件
 - `apps/server/src/libs/database/index.ts`：打开 SQLite 连接（better-sqlite3 + Kysely），配置 WAL/外键/忙等待，导出 `initDatabase()` / `getDatabase()` / `closeDatabase()`
@@ -71,6 +73,8 @@ Nix：
 - 数据库访问统一通过 Kysely，禁止手写 SQL；表结构只能通过模块注册的迁移修改
 - 每个模块在 `setup` 中调用 `database.schemas.register({ name, migrations })` 注册自己的 schema；全部插件加载完成后由 `database.migrate()` 执行迁移
 - 模块用 `declare module "@/libs/database"` 扩充 `DatabaseSchema`；声明合并必须使用 `interface`，需在对应行加带理由的 `oxlint-disable-next-line typescript/consistent-type-definitions`
+- Bot 消息统一使用上游 `qq-official-bot` 的 `segment` 构建 `Sendable`，直接传给 `session.reply` 或 `ctx.bot` 的发送方法，不自定义消息段结构
+- Bot 命令注册裸名（不含 `/`）；`command-dispatcher` 统一处理前缀：群聊 @ 消息可省略 `/`，群聊非 @ 与私聊必须带 `/`
 - Nix 包通过 `nix/deps.nix` 的 `fetchPnpmDeps` 固定 pnpm store；修改 `pnpm-lock.yaml` 或 `package.json` 后，用 `nix build --no-link .#nokoribi-bot` 触发哈希不匹配并回填新的 hash
 - Nix 构建会在安装阶段重装生产依赖；`apps/server/dist/node_modules` 是 tsdown 为未声明依赖复制的产物，不要用会连它一起删除的通配 `find ... -name node_modules`
 - 每次完成一次完整修改后提交到 Git，使用语义化提交（conventional commits），Commit Message 末尾以 `Assisted-By: [Agent Name]:[Model Name]` 注明所用 Agent

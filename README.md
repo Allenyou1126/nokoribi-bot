@@ -376,7 +376,55 @@ export default definePlugin({
   `apps/server/dist/plugins/<id>/index.mjs`；不要改回单文件打包，否则运行时
   无法发现插件。
 
-## 命令
+## Bot 消息与命令
+
+插件与框架统一使用上游 `qq-official-bot` 的消息段能力，本项目不再自定义
+消息结构：
+
+- 用 `segment` 工厂构建消息段，例如 `segment.text()`、`segment.image()`、
+  `segment.at()`、`segment.markdown()`。
+- 消息内容类型为上游的 `Sendable`：字符串、单个消息段或消息段数组。
+- 命令处理函数的 `session.reply` 直接接受 `Sendable`；主动发送使用
+  `ctx.bot` 上的上游方法，例如 `bot.sendGroupMessage(groupId, content)`。
+- `MessageBuilder` 仅供 SDK 内部的 `MessageService` 使用，业务代码请使用
+  `segment`。
+
+```ts
+import { segment } from "qq-official-bot";
+
+import { definePlugin } from "@/libs/plugin";
+
+export default definePlugin({
+    id: "example",
+    setup({ cmd }) {
+        cmd.command("ping")
+            .describe("回复文本与图片")
+            .execute(async (session) => {
+                await session.reply([
+                    segment.text("pong "),
+                    segment.image("./assets/pong.png"),
+                ]);
+            });
+    },
+});
+```
+
+命令注册表按注册顺序分发消息。命令名不带 `/`，前缀由分发器统一处理：
+
+| 场景                 | 文本示例 | 是否触发 |
+| -------------------- | -------- | -------- |
+| 群聊 @机器人         | `ping`   | 是       |
+| 群聊 @机器人         | `/ping`  | 是       |
+| 群聊非 @（全量模式） | `/ping`  | 是       |
+| 群聊非 @（全量模式） | `ping`   | 否       |
+| 私聊                 | `/ping`  | 是       |
+| 私聊                 | `ping`   | 否       |
+
+命令输入只从文本消息段提取，引用、@ 与媒体段会被忽略，因此引用回复命令也
+能正常触发。处理函数抛出的异常由分发器记录日志，不会再作为未处理的 Promise
+拒绝上抛。具体命令由插件注册，框架本身不内置业务命令。
+
+## 常用命令
 
 | 命令             | 说明                                    |
 | ---------------- | --------------------------------------- |
