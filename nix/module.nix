@@ -26,32 +26,14 @@ let
     qq = {
       inherit (cfg.qq) appId appSecret;
     };
-    oidc = {
-      inherit (cfg.oidc)
-        refreshInterval
-        expireInterval
-        issuer
-        clientId
-        clientSecret
-        jwtSecret
-        callbackUrl
-        scopes
-        roleClaim
-        ;
-    }
-    // lib.optionalAttrs (cfg.oidc.requiredRole != null) {
-      inherit (cfg.oidc) requiredRole;
+    auth = {
+      inherit (cfg.auth) tokenTtlDays;
     };
     plugins = cfg.plugins;
   };
 
   templateValue = value: lib.hasInfix "\${" value;
-  usesSecretTemplates =
-    templateValue cfg.qq.appSecret
-    || templateValue cfg.oidc.clientSecret
-    || templateValue cfg.oidc.jwtSecret;
-
-  httpUrl = value: lib.hasPrefix "http://" value || lib.hasPrefix "https://" value;
+  usesSecretTemplates = templateValue cfg.qq.appSecret;
 in
 {
   options.services.nokoribi-bot = {
@@ -138,61 +120,11 @@ in
       };
     };
 
-    oidc = {
-      issuer = mkOption {
-        type = types.str;
-        description = "OIDC issuer URL.";
-      };
-
-      clientId = mkOption {
-        type = types.str;
-        description = "OIDC client ID.";
-      };
-
-      clientSecret = mkOption {
-        type = types.str;
-        description = "OIDC client secret.";
-      };
-
-      jwtSecret = mkOption {
-        type = types.str;
-        description = "Secret used to sign session JWTs (at least 32 characters).";
-      };
-
-      refreshInterval = mkOption {
-        type = types.ints.positive;
-        default = 15 * 60;
-        description = "Session refresh interval in seconds.";
-      };
-
-      expireInterval = mkOption {
-        type = types.ints.positive;
-        default = 24 * 60 * 60;
-        description = "Session expiry interval in seconds.";
-      };
-
-      callbackUrl = mkOption {
-        type = types.str;
-        default = "/api/auth/callback";
-        description = "OIDC callback URL; a path or an absolute URL.";
-      };
-
-      scopes = mkOption {
-        type = types.listOf types.str;
-        default = [ ];
-        description = "OIDC scopes.";
-      };
-
-      roleClaim = mkOption {
-        type = types.str;
-        default = "roles";
-        description = "Claim containing a flat array of roles.";
-      };
-
-      requiredRole = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        description = "Role required for auth-protected API routes; null disables it.";
+    auth = {
+      tokenTtlDays = mkOption {
+        type = types.ints.unsigned;
+        default = 90;
+        description = "API token lifetime in days; 0 means the token never expires.";
       };
     };
 
@@ -214,26 +146,6 @@ in
         message = "services.nokoribi-bot.qq.appSecret must not be empty.";
       }
       {
-        assertion = httpUrl cfg.oidc.issuer;
-        message = "services.nokoribi-bot.oidc.issuer must be an http(s) URL.";
-      }
-      {
-        assertion = cfg.oidc.clientId != "";
-        message = "services.nokoribi-bot.oidc.clientId must not be empty.";
-      }
-      {
-        assertion = cfg.oidc.clientSecret != "";
-        message = "services.nokoribi-bot.oidc.clientSecret must not be empty.";
-      }
-      {
-        assertion = templateValue cfg.oidc.jwtSecret || lib.stringLength cfg.oidc.jwtSecret >= 32;
-        message = "services.nokoribi-bot.oidc.jwtSecret must be at least 32 characters.";
-      }
-      {
-        assertion = lib.hasPrefix "/" cfg.oidc.callbackUrl || httpUrl cfg.oidc.callbackUrl;
-        message = "services.nokoribi-bot.oidc.callbackUrl must be a path or an http(s) URL.";
-      }
-      {
         assertion = lib.hasPrefix "/" cfg.dataDir;
         message = "services.nokoribi-bot.dataDir must be an absolute path.";
       }
@@ -245,19 +157,11 @@ in
         assertion = cfg.database.file != "";
         message = "services.nokoribi-bot.database.file must not be empty.";
       }
-      {
-        assertion = cfg.oidc.roleClaim != "";
-        message = "services.nokoribi-bot.oidc.roleClaim must not be empty.";
-      }
-      {
-        assertion = cfg.oidc.requiredRole == null || cfg.oidc.requiredRole != "";
-        message = "services.nokoribi-bot.oidc.requiredRole must not be empty when set.";
-      }
     ];
 
     warnings =
       lib.optional (!usesSecretTemplates)
-        "services.nokoribi-bot writes qq.appSecret/oidc.clientSecret/oidc.jwtSecret to the Nix store. Use an environmentFile and \${VAR} templates to keep them out of the store.";
+        "services.nokoribi-bot writes qq.appSecret to the Nix store. Use an environmentFile and \${VAR} templates to keep it out of the store.";
 
     users.groups.${cfg.group} = { };
     users.users.${cfg.user} = {
@@ -267,7 +171,7 @@ in
       createHome = false;
     };
 
-    # The config contains the QQ/OIDC credentials. root:group 0440 keeps it
+    # The config contains the QQ credentials. root:group 0440 keeps it
     # readable by the service without making it world-readable.
     environment.etc."nokoribi-bot/nokoribi.config.json" = {
       source = configFile;

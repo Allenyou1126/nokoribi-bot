@@ -59,11 +59,8 @@
                     appId = "123456789";
                     appSecret = "test-app-secret";
                   };
-                  oidc = {
-                    issuer = "https://auth.example.invalid";
-                    clientId = "nokoribi-bot";
-                    clientSecret = "test-client-secret";
-                    jwtSecret = "0123456789abcdef0123456789abcdef";
+                  auth = {
+                    tokenTtlDays = 90;
                   };
                   plugins.test = {
                     enabled = true;
@@ -110,7 +107,7 @@
               }
               ''
                 grep -q '"appId": "123456789"' "$configFile"
-                grep -q '"issuer": "https://auth.example.invalid"' "$configFile"
+                grep -q '"tokenTtlDays": 90' "$configFile"
                 grep -q '"test":' "$configFile"
                 grep -q '"enabled": true' "$configFile"
                 grep -q '"value": 42' "$configFile"
