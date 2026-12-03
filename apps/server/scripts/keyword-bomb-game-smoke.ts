@@ -1,12 +1,15 @@
-/* oxlint-disable no-console, eslint/max-statements -- 冒烟脚本集中验证猜词命令的游戏逻辑、消息与命令分支 */
+/* oxlint-disable no-console, max-lines, eslint/max-statements -- 冒烟脚本集中验证猜词命令的游戏逻辑、消息与命令分支 */
 
 import assert from "node:assert/strict";
 
 import SQLite from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
+import type { Logger } from "log4js";
 
+import { createCommandRegistry } from "../src/libs/command";
 import type { DatabaseSchema } from "../src/libs/database/schema";
 import { SchemaRegistry } from "../src/libs/database/schema";
+import { registerKeywordBombCommands } from "../src/plugins/keyword-bomb/commands";
 import { KeywordBombGame } from "../src/plugins/keyword-bomb/game";
 import {
     buildCorrectMarkdown,
@@ -26,6 +29,26 @@ type MuteCall = {
     readonly memberOpenid: string;
     readonly seconds: number;
 };
+
+type FakeSession = {
+    message_type: "group" | "private";
+    sub_type: "normal";
+    group_id: string;
+    user_id: string;
+    sender: {
+        user_id: string;
+        user_openid: string;
+        permissions: string[];
+    };
+    reply: (message: unknown) => Promise<unknown>;
+};
+
+const testLogger = {
+    debug() {},
+    info() {},
+    warn() {},
+    error() {},
+} as unknown as Logger;
 
 async function createStore(): Promise<{
     readonly db: Kysely<DatabaseSchema>;
@@ -207,10 +230,132 @@ async function testMuteFailure(store: KeywordBombStore): Promise<void> {
     );
 }
 
+function createSession(
+    options: {
+        readonly messageType?: "group" | "private";
+        readonly permissions?: string[];
+        readonly memberOpenid?: string;
+    } = {}
+): { readonly session: FakeSession; readonly replies: unknown[] } {
+    const replies: unknown[] = [];
+    const memberOpenid = options.memberOpenid ?? "member-1";
+    const session: FakeSession = {
+        message_type: options.messageType ?? "group",
+        sub_type: "normal",
+        group_id: GROUP_ID,
+        user_id: memberOpenid,
+        sender: {
+            user_id: memberOpenid,
+            user_openid: memberOpenid,
+            permissions: options.permissions ?? ["normal"],
+        },
+        reply: (message) => {
+            replies.push(message);
+            return Promise.resolve();
+        },
+    };
+    return { session, replies };
+}
+
+function assertTextReply(replies: unknown[], expected: string): void {
+    const last = replies.at(-1);
+    assert.equal(typeof last, "string");
+    assert.ok((last as string).includes(expected));
+}
+
+async function testCommands(store: KeywordBombStore): Promise<void> {
+    const muteCalls: MuteCall[] = [];
+    const cancelCalls: string[] = [];
+    const game = new KeywordBombGame({
+        store,
+        cancelGroup: (groupId) => {
+            cancelCalls.push(groupId);
+        },
+        muteMember: (groupId, memberOpenid, seconds) => {
+            muteCalls.push({ groupId, memberOpenid, seconds });
+            return Promise.resolve();
+        },
+    });
+    const cmd = createCommandRegistry({ caseSensitive: false });
+    registerKeywordBombCommands({ cmd, game, logger: testLogger });
+
+    const privateStart = createSession({ messageType: "private" });
+    await cmd.dispatch("keyword-bomb-start", privateStart.session);
+    assertTextReply(privateStart.replies, "群聊");
+
+    const normalStart = createSession();
+    await cmd.dispatch("keyword-bomb-start", normalStart.session);
+    assertTextReply(normalStart.replies, "群主或管理员");
+
+    const managerWithoutConfig = createSession({ permissions: ["admin"] });
+    await cmd.dispatch("keyword-bomb-start", managerWithoutConfig.session);
+    assertTextReply(managerWithoutConfig.replies, "炸弹词");
+
+    await seedConfig(store);
+    const managerStart = createSession({ permissions: ["admin"] });
+    await cmd.dispatch("keyword-bomb-start", managerStart.session);
+    assert.equal(managerStart.replies.length, 1);
+    const [startMessage] = managerStart.replies;
+    assert.ok(Array.isArray(startMessage));
+    const markdown = startMessage[0] as {
+        type: string;
+        data: { content: string };
+    };
+    const button = startMessage[1] as {
+        type: string;
+        data: { action: Record<string, unknown> };
+    };
+    assert.equal(markdown.type, "markdown");
+    assert.ok(markdown.data.content.includes("5–15 秒"));
+    assert.ok(markdown.data.content.includes("600 秒（10 分钟）"));
+    assert.equal(button.type, "button");
+    assert.equal(button.data.action.data, "/keyword-bomb-answer ");
+    assert.equal(button.data.action.enter, false);
+
+    const repeatedStart = createSession({ permissions: ["owner"] });
+    await cmd.dispatch("keyword-bomb-start", repeatedStart.session);
+    assert.equal(repeatedStart.replies.length, 0);
+
+    const emptyAnswer = createSession();
+    await cmd.dispatch("keyword-bomb-answer", emptyAnswer.session);
+    assertTextReply(emptyAnswer.replies, "猜测");
+
+    const wrongAnswer = createSession({ memberOpenid: "member-2" });
+    await cmd.dispatch("keyword-bomb-answer 错误", wrongAnswer.session);
+    assert.deepEqual(muteCalls, [
+        { groupId: GROUP_ID, memberOpenid: "member-2", seconds: 60 },
+    ]);
+    assertTextReply(wrongAnswer.replies, "禁言 1 分钟");
+
+    const managerWrong = createSession({
+        permissions: ["admin"],
+        memberOpenid: "owner-2",
+    });
+    await cmd.dispatch("keyword-bomb-answer 错误", managerWrong.session);
+    assert.equal(muteCalls.length, 1);
+    assertTextReply(managerWrong.replies, "群主/管理员");
+
+    const correctAnswer = createSession({ memberOpenid: "member-3" });
+    await cmd.dispatch("keyword-bomb-answer 秘密", correctAnswer.session);
+    assert.equal(await store.get(GROUP_ID), undefined);
+    assert.deepEqual(cancelCalls, [GROUP_ID]);
+    const [correctMessage] = correctAnswer.replies as {
+        type: string;
+        data: { content: string };
+    }[];
+    assert.equal(correctMessage.type, "markdown");
+    assert.ok(correctMessage.data.content.includes("秘密"));
+
+    const answerAfterClose = createSession();
+    await cmd.dispatch("keyword-bomb-answer 秘密", answerAfterClose.session);
+    assertTextReply(answerAfterClose.replies, "未开启");
+}
+
 async function main(): Promise<void> {
     testMessages();
     const { db, store } = await createStore();
     await testGame(store);
+    await testCommands(store);
     await testMuteFailure(store);
     await db.destroy();
     console.log("keyword-bomb game smoke test passed");
