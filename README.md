@@ -104,6 +104,118 @@ pnpm build:dashboard
 pnpm build:server
 ```
 
+## Nix
+
+仓库提供 `flake.nix`，导出：
+
+- `packages.<system>.default` / `packages.<system>.nokoribi-bot`：服务端、Dashboard 与生产依赖
+- `overlays.default`：`nokoribi-bot`
+- `nixosModules.default` / `nixosModules.nokoribi-bot`：NixOS systemd 服务模块
+- `checks`：包冒烟与模块求值检查
+
+当前支持 `x86_64-linux` 与 `aarch64-linux`。
+
+### 构建与运行
+
+```bash
+nix build .#nokoribi-bot
+nix flake check
+```
+
+产物在 `result/`，二进制为 `result/bin/nokoribi-bot`。运行时仍会从当前工作
+目录向上查找 `nokoribi.config.json`，因此请在配置文件所在目录启动：
+
+```bash
+cd /path/to/config
+/path/to/result/bin/nokoribi-bot
+```
+
+Dashboard 已打包进 `result/lib/nokoribi-bot/apps/server/dist/public`，无需额外
+的静态文件目录。
+
+### NixOS 模块
+
+```nix
+{
+  inputs.nokoribi-bot.url = "github:Allenyou1126/nokoribi-bot";
+
+  outputs = { self, nixpkgs, nokoribi-bot, ... }: {
+    nixosConfigurations.host = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        nokoribi-bot.nixosModules.default
+        {
+          services.nokoribi-bot = {
+            enable = true;
+            qq = {
+              appId = "123456789";
+              appSecret = "…";
+            };
+            oidc = {
+              issuer = "https://auth.example.com";
+              clientId = "nokoribi-bot";
+              clientSecret = "…";
+              jwtSecret = "至少 32 字符的随机字符串";
+            };
+
+            openFirewall = true;
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+模块会创建 `nokoribi-bot` 用户/组与 `/var/lib/nokoribi-bot` 数据目录，并生成
+`/etc/nokoribi-bot/nokoribi.config.json`。服务以 `/var/lib/nokoribi-bot` 为
+工作目录，数据库默认位于 `/var/lib/nokoribi-bot/data/nokoribi.db`。
+
+常用选项：
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `user` / `group` | `nokoribi-bot` | 专用系统用户/组 |
+| `dataDir` | `/var/lib/nokoribi-bot` | 状态目录，也是服务工作目录 |
+| `environmentFile` | `null` | 可选的 systemd EnvironmentFile |
+| `openFirewall` | `false` | 开放 `server.port` |
+| `logLevel` | `info` | `error` / `warn` / `info` / `debug` |
+| `server.listen` / `server.port` | `0.0.0.0` / `15156` | 监听地址与端口 |
+| `database.file` | `./data/nokoribi.db` | 相对路径相对 `dataDir` |
+| `qq.appId` / `qq.appSecret` | 无默认 | 启用时必填 |
+| `oidc.*` | 见模块定义 | issuer、clientId、clientSecret、jwtSecret 必填 |
+| `plugins` | `{}` | 按插件 id 的配置对象 |
+
+完整说明可直接阅读 [`nix/module.nix`](nix/module.nix)。
+
+### 秘密值
+
+`qq.appSecret`、`oidc.clientSecret` 与 `oidc.jwtSecret` 默认会作为明文写入
+Nix store（模块会给出 warning）。如果不想让秘密进入 store，可以把它们写成
+环境变量模板，并通过 `environmentFile` 提供实际值：
+
+```nix
+{
+  services.nokoribi-bot.environmentFile = "/run/secrets/nokoribi-bot.env";
+  services.nokoribi-bot.qq.appSecret = "\${NOKORIBI_QQ_APP_SECRET}";
+  services.nokoribi-bot.oidc.clientSecret = "\${NOKORIBI_OIDC_CLIENT_SECRET}";
+  services.nokoribi-bot.oidc.jwtSecret = "\${NOKORIBI_OIDC_JWT_SECRET}";
+}
+```
+
+`/run/secrets/nokoribi-bot.env` 示例：
+
+```dotenv
+NOKORIBI_QQ_APP_SECRET=...
+NOKORIBI_OIDC_CLIENT_SECRET=...
+NOKORIBI_OIDC_JWT_SECRET=...
+```
+
+模板值在求值期不会做长度检查，运行时才由 zod 校验；`jwtSecret` 至少 32 字符。
+
+> Nix 包使用 `nix/deps.nix` 中固定的 pnpm store 哈希。修改 `pnpm-lock.yaml`
+> 或 `package.json` 后需要重新生成该哈希，步骤见 `AGENTS.md`。
+
 ## 配置
 
 复制示例配置并按需修改（`nokoribi.config.json` 已被 gitignore）：

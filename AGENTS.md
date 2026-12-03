@@ -32,8 +32,17 @@
 - Dashboard：`pnpm build`（`tsc --noEmit` + `vite build`）、`pnpm dev`、`pnpm preview`、`pnpm typecheck`
 - 没有测试框架。
 
+Nix：
+
+- `nix build .#nokoribi-bot` — 构建包含 Dashboard 与生产依赖的包
+- `nix flake check` — 包冒烟与 NixOS 模块求值检查
+- `nix fmt flake.nix nix/*.nix` — 使用 nixfmt 格式化 Nix 文件
+
 ## 结构
 
+- `flake.nix`：导出 `packages`、`overlays`、`nixosModules`、`checks` 与 `formatter`
+- `nix/source.nix` / `nix/deps.nix` / `nix/package.nix`：源码过滤、pnpm store 固定与包构建
+- `nix/module.nix`：`services.nokoribi-bot` NixOS 模块；配置写入 `/etc/nokoribi-bot/nokoribi.config.json`，服务工作目录为 `dataDir`
 - `apps/server/`：Hono 服务端，入口 `src/main.ts`
 - `apps/server/src/app.ts`：组装中间件、`/api` 路由与 Dashboard 静态资源
 - `apps/server/src/libs/config.ts`：从 cwd 向上查找 `nokoribi.config.json`，展开 `${VAR}` / `${VAR:-default}` 环境变量模板后用 zod 校验，导出 `AppConfig`
@@ -62,4 +71,6 @@
 - 数据库访问统一通过 Kysely，禁止手写 SQL；表结构只能通过模块注册的迁移修改
 - 每个模块在 `setup` 中调用 `database.schemas.register({ name, migrations })` 注册自己的 schema；全部插件加载完成后由 `database.migrate()` 执行迁移
 - 模块用 `declare module "@/libs/database"` 扩充 `DatabaseSchema`；声明合并必须使用 `interface`，需在对应行加带理由的 `oxlint-disable-next-line typescript/consistent-type-definitions`
+- Nix 包通过 `nix/deps.nix` 的 `fetchPnpmDeps` 固定 pnpm store；修改 `pnpm-lock.yaml` 或 `package.json` 后，用 `nix build --no-link .#nokoribi-bot` 触发哈希不匹配并回填新的 hash
+- Nix 构建会在安装阶段重装生产依赖；`apps/server/dist/node_modules` 是 tsdown 为未声明依赖复制的产物，不要用会连它一起删除的通配 `find ... -name node_modules`
 - 每次完成一次完整修改后提交到 Git，使用语义化提交（conventional commits），Commit Message 末尾以 `Assisted-By: [Agent Name]:[Model Name]` 注明所用 Agent
