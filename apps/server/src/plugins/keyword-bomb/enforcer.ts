@@ -6,8 +6,8 @@ import type { Bot, GroupMessageEvent } from "qq-official-bot";
 import { readMessageText, resolveCommandInput } from "@/libs/message-input";
 
 import { isGroupManager } from "./roles";
-import type { KeywordMuteStore } from "./store";
-import type { KeywordMuteConfig } from "./types";
+import type { KeywordBombStore } from "./store";
+import type { KeywordBombConfig } from "./types";
 
 /** 一条等待执行的禁言任务。 */
 type PendingMute = {
@@ -19,13 +19,13 @@ type PendingMute = {
 };
 
 type MatchResult = {
-    readonly config: KeywordMuteConfig;
+    readonly config: KeywordBombConfig;
     readonly keyword: string;
 };
 
-export type KeywordMuteEnforcerOptions = {
+export type KeywordBombEnforcerOptions = {
     readonly bot: Bot;
-    readonly store: KeywordMuteStore;
+    readonly store: KeywordBombStore;
     readonly logger: Logger;
 };
 
@@ -42,7 +42,7 @@ function findMatchedKeyword(
 }
 
 /** 把配置中的秒数区间转成随机整数秒；非法值向安全方向收敛。 */
-function pickDelaySeconds(config: KeywordMuteConfig): number {
+function pickDelaySeconds(config: KeywordBombConfig): number {
     const min = Number.isFinite(config.delayMinSeconds)
         ? Math.max(0, Math.ceil(config.delayMinSeconds))
         : 0;
@@ -58,13 +58,13 @@ function pendingKey(groupId: string, memberOpenid: string): string {
 }
 
 /** 关键词命中的检测与延迟禁言执行。 */
-export class KeywordMuteEnforcer {
+export class KeywordBombEnforcer {
     readonly #bot: Bot;
-    readonly #store: KeywordMuteStore;
+    readonly #store: KeywordBombStore;
     readonly #logger: Logger;
     readonly #pending = new Map<string, NodeJS.Timeout>();
 
-    constructor(options: KeywordMuteEnforcerOptions) {
+    constructor(options: KeywordBombEnforcerOptions) {
         this.#bot = options.bot;
         this.#store = options.store;
         this.#logger = options.logger;
@@ -75,9 +75,21 @@ export class KeywordMuteEnforcer {
             await this.#handle(event);
         } catch (error) {
             this.#logger.error(
-                "Keyword mute handler failed.",
+                "Keyword bomb handler failed.",
                 error instanceof Error ? error.message : String(error)
             );
+        }
+    }
+
+    /** 取消某个群所有等待中的禁言任务。配置变更或停用时调用。 */
+    cancelGroup(groupId: string): void {
+        const prefix = `${groupId}\u0000`;
+        for (const [key, timer] of this.#pending) {
+            if (!key.startsWith(prefix)) {
+                continue;
+            }
+            clearTimeout(timer);
+            this.#pending.delete(key);
         }
     }
 
@@ -118,7 +130,7 @@ export class KeywordMuteEnforcer {
         const key = pendingKey(event.group_id, memberOpenid);
         if (this.#pending.has(key)) {
             this.#logger.debug(
-                `Keyword mute already scheduled for member "${memberOpenid}" in group "${event.group_id}".`
+                `Keyword bomb already scheduled for member "${memberOpenid}" in group "${event.group_id}".`
             );
             return;
         }
@@ -137,7 +149,7 @@ export class KeywordMuteEnforcer {
         const memberOpenid = event.sender.user_openid ?? event.user_id;
         if (!memberOpenid) {
             this.#logger.warn(
-                `Cannot resolve member openid for keyword mute in group "${event.group_id}".`
+                `Cannot resolve member openid for keyword bomb in group "${event.group_id}".`
             );
             return undefined;
         }

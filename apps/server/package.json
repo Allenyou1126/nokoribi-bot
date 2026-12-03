@@ -8,6 +8,7 @@
         "dev": "tsx watch src/main.ts",
         "start": "node dist/main.mjs",
         "test:auth": "tsx scripts/auth-smoke.ts",
+        "test:keyword-bomb": "tsx scripts/keyword-bomb-smoke.ts",
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {

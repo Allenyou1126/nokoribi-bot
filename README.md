@@ -412,6 +412,47 @@ QQ 私聊：
 - 一个 QQ 用户最多持有一个 Token；群聊不会签发。
 - Token 只在签发消息中显示一次；泄露后立即重签。
 
+### keyword-bomb 群配置
+
+所有路由都需要 Bearer Token，并要求 Token 对应用户是目标群的群主或管理员。
+`:groupId` 是 QQ 群 `group_openid`，不是群号。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/keyword-bomb/:groupId` | 读取该群配置；未配置时返回 404 |
+| `PUT` | `/api/keyword-bomb/:groupId` | 创建或更新配置；字段均可选，省略时沿用已有值，新群使用默认值 |
+| `DELETE` | `/api/keyword-bomb/:groupId` | 删除配置并停用；幂等，成功返回 204 |
+
+`PUT` 请求体：
+
+```json
+{
+    "keywords": ["广告", "加群"],
+    "delayMinSeconds": 5,
+    "delayMaxSeconds": 15,
+    "muteSeconds": 600
+}
+```
+
+响应为完整配置：
+
+```json
+{
+    "groupId": "group-openid",
+    "keywords": ["广告", "加群"],
+    "delayMinSeconds": 5,
+    "delayMaxSeconds": 15,
+    "muteSeconds": 600,
+    "createdAt": "2026-12-03T00:00:00.000Z",
+    "updatedAt": "2026-12-03T00:00:00.000Z"
+}
+```
+
+- `keywords` 会被 trim、去空并按大小写不敏感去重；单群最多 200 个，单个最多 100 字符。
+- 延时范围为 0–3600 秒且最小 ≤ 最大；禁言时长为 1–2592000 秒。
+- 缺少或无效 Token 返回 401；不是该群群主/管理员返回 403；请求体或数值非法返回 400。
+- 更新或删除配置会取消该群尚未执行的禁言任务。
+
 ## 插件
 
 插件位于 `apps/server/src/plugins/<id>/index.ts`，默认导出 `definePlugin()`：
@@ -466,18 +507,18 @@ export default definePlugin({
 上游的 `/furimg furry|alias|image` 管理命令未迁移：旧版依赖 `super_user`
 上下文，新框架暂未提供超管权限模型；本插件只负责读取现有数据。
 
-### keyword-mute
+### keyword-bomb
 
 按群配置监听群消息：命中关键词后随机等待一段时间，再禁言发送者。
 
-- 只有 `keyword_mute_groups` 表中存在对应配置行的群才会生效；配置行存在即视为白名单与启用状态。
+- 只有 `keyword_bomb_groups` 表中存在对应配置行的群才会生效；配置行存在即视为白名单与启用状态。
 - 所有会进入命令分发流程的消息都会被忽略：群聊 @ 消息，以及群聊中以 `/` 开头且内容非空的普通消息。其余群消息才会参与关键词检测。
 - 关键词保存在 `keywords` 列，内容为 JSON 字符串数组，采用大小写不敏感的子串匹配。
 - 命中后随机等待 `delay_min_seconds`–`delay_max_seconds` 秒，再禁言 `mute_seconds` 秒；群主/管理员不会被禁言。
 - 同一群同一成员在等待期间只调度一次；待执行任务仅保存在内存中，进程重启会丢失。
-- 本插件不注册聊天命令，也不提供 HTTP 管理路由；后续管理 API 可以复用 `KeywordMuteStore` 的 `get` / `upsert` / `remove` 方法。
+- 本插件不注册聊天命令；配置通过 `/api/keyword-bomb/:groupId` API 管理，见「API」章节。
 
-配置表 `keyword_mute_groups`：
+配置表 `keyword_bomb_groups`：
 
 | 列 | 说明 |
 | --- | --- |
@@ -488,6 +529,8 @@ export default definePlugin({
 | `created_at` / `updated_at` | ISO 时间 |
 
 单群最多 200 个关键词，单个关键词最多 100 字符。运行前提：机器人已开启群内全部消息接收，并且是群管理员、具备群成员禁言接口权限。
+
+升级说明：首次启动时会检测旧版 `keyword_mute_groups` 表；如果存在且新表不存在，会原地改名复用并保留已有配置。
 
 ## Bot 消息与命令
 
