@@ -133,18 +133,13 @@
     height: 6px;
     border-radius: 50%;
     background: currentcolor;
-    box-shadow: 0 0 0 3px
-        color-mix(in srgb, currentcolor 12%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentcolor 12%, transparent);
 }
 
 .ja-context__status[data-state="on"] {
     color: var(--color-success);
     background: var(--color-success-soft);
-    border-color: color-mix(
-        in srgb,
-        var(--color-success) 22%,
-        transparent
-    );
+    border-color: color-mix(in srgb, var(--color-success) 22%, transparent);
 }
 
 .ja-context__status[data-state="off"] {
@@ -154,11 +149,7 @@
 .ja-context__status[data-state="unconfigured"] {
     color: var(--color-warning);
     background: var(--color-warning-soft);
-    border-color: color-mix(
-        in srgb,
-        var(--color-warning) 22%,
-        transparent
-    );
+    border-color: color-mix(in srgb, var(--color-warning) 22%, transparent);
 }
 
 /* Switches ----------------------------------------------------------- */
@@ -268,8 +259,7 @@
     padding: 0 8px;
     color: var(--color-primary-strong);
     background: var(--color-primary-soft);
-    border: 1px solid
-        color-mix(in srgb, var(--color-primary) 24%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
     border-radius: var(--radius-pill);
     font-family: var(--font-mono);
     font-size: 8.5px;
@@ -351,8 +341,7 @@
     height: 32px;
     color: var(--color-primary-strong);
     background: var(--color-primary-soft);
-    border: 1px solid
-        color-mix(in srgb, var(--color-primary) 20%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 20%, transparent);
     border-radius: 9px;
     place-items: center;
 }
@@ -528,11 +517,7 @@
 .ja-badge--warn {
     color: var(--color-warning);
     background: var(--color-warning-soft);
-    border-color: color-mix(
-        in srgb,
-        var(--color-warning) 24%,
-        transparent
-    );
+    border-color: color-mix(in srgb, var(--color-warning) 24%, transparent);
 }
 
 .ja-savebar {
@@ -582,8 +567,7 @@
     margin-bottom: 13px;
     color: var(--color-primary-strong);
     background: var(--color-primary-soft);
-    border: 1px solid
-        color-mix(in srgb, var(--color-primary) 20%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 20%, transparent);
     border-radius: 12px;
     place-items: center;
 }
@@ -591,11 +575,7 @@
 .ja-gate__icon--warn {
     color: var(--color-warning);
     background: var(--color-warning-soft);
-    border-color: color-mix(
-        in srgb,
-        var(--color-warning) 24%,
-        transparent
-    );
+    border-color: color-mix(in srgb, var(--color-warning) 24%, transparent);
 }
 
 .ja-gate h2 {

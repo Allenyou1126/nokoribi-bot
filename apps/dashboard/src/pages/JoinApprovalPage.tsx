@@ -167,12 +167,10 @@ export function JoinApprovalPage() {
         configState === "unconfigured" ||
         configState === "disabled" ||
         configState === "enabled";
-    const showControls =
-        configState !== "denied" && configState !== "error";
+    const showControls = configState !== "denied" && configState !== "error";
     const statusState = statusStateOf(configState);
     const statusLabel = statusLabelOf(configState);
-    const saveDisabled =
-        busy || (configState === "enabled" && !activeForm);
+    const saveDisabled = busy || (configState === "enabled" && !activeForm);
 
     const loadGroups = useCallback(async () => {
         setGroupsState("loading");
@@ -182,7 +180,8 @@ export function JoinApprovalPage() {
             setGroups(list);
             setGroupsState("ready");
             setSelectedGroupId((current) =>
-                current !== "" && list.some((group) => group.groupId === current)
+                current !== "" &&
+                list.some((group) => group.groupId === current)
                     ? current
                     : (list[0]?.groupId ?? "")
             );
@@ -445,9 +444,7 @@ export function JoinApprovalPage() {
             </div>
 
             {groupsState === "loading" ? (
-                <output className="ja-status-text">
-                    正在加载可管理的群…
-                </output>
+                <output className="ja-status-text">正在加载可管理的群…</output>
             ) : null}
 
             {groupsState === "error" ? (
@@ -653,8 +650,8 @@ export function JoinApprovalPage() {
                                                 </span>
                                                 {form.keywords.length > 0 ? (
                                                     <span className="ja-sublabel">
-                                                        {form.keywords.length}{" "}
-                                                        / {MAX_KEYWORDS}
+                                                        {form.keywords.length} /{" "}
+                                                        {MAX_KEYWORDS}
                                                     </span>
                                                 ) : null}
                                             </div>
@@ -664,7 +661,9 @@ export function JoinApprovalPage() {
                                                         (keyword) => (
                                                             <KeywordChip
                                                                 key={keyword}
-                                                                keyword={keyword}
+                                                                keyword={
+                                                                    keyword
+                                                                }
                                                                 disabled={
                                                                     !form.keywordsEnabled ||
                                                                     busy
@@ -705,9 +704,7 @@ export function JoinApprovalPage() {
                                                 <button
                                                     className="btn btn--secondary"
                                                     type="button"
-                                                    onClick={
-                                                        handleAddKeyword
-                                                    }
+                                                    onClick={handleAddKeyword}
                                                     disabled={
                                                         !form.keywordsEnabled ||
                                                         busy
@@ -761,8 +758,7 @@ export function JoinApprovalPage() {
                                                 disabled
                                             />
                                             <p className="ja-hint">
-                                                官方 Bot
-                                                接口暂不提供申请人 QQ
+                                                官方 Bot 接口暂不提供申请人 QQ
                                                 等级，此条件暂不可用。接入等级数据后再开放。
                                             </p>
                                         </div>

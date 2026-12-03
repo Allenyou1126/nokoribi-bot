@@ -3,10 +3,7 @@ import type { Kysely } from "kysely";
 import type { DatabaseSchema, SchemaRegistry } from "@/libs/database";
 
 import { JoinApprovalConfigError } from "./errors";
-import {
-    JOIN_APPROVAL_DEFAULTS,
-    JOIN_APPROVAL_LIMITS,
-} from "./types";
+import { JOIN_APPROVAL_DEFAULTS, JOIN_APPROVAL_LIMITS } from "./types";
 import type {
     JoinApprovalConfig,
     JoinApprovalConfigInput,

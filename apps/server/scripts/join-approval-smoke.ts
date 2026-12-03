@@ -306,15 +306,14 @@ function testEvaluator(): void {
         "参加省赛"
     );
 
+    assert.deepEqual(evaluateJoinRequest(makeConfig({ enabled: false }), {}), {
+        approved: false,
+        reason: "disabled",
+    });
     assert.deepEqual(
-        evaluateJoinRequest(makeConfig({ enabled: false }), {}),
-        { approved: false, reason: "disabled" }
-    );
-    assert.deepEqual(
-        evaluateJoinRequest(
-            makeConfig({ keywordsEnabled: false }),
-            { verify_info: { method: "verify_message", verify_message: "ICPC" } }
-        ),
+        evaluateJoinRequest(makeConfig({ keywordsEnabled: false }), {
+            verify_info: { method: "verify_message", verify_message: "ICPC" },
+        }),
         { approved: false, reason: "no-active-condition" }
     );
     assert.deepEqual(
@@ -430,8 +429,7 @@ async function testApiProcessorDirectory(): Promise<void> {
             "测试群"
         );
         assert.equal(
-            known.find((row) => row.group_id === UNKNOWN_GROUP_ID)
-                ?.group_name,
+            known.find((row) => row.group_id === UNKNOWN_GROUP_ID)?.group_name,
             null
         );
 

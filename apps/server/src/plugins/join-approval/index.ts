@@ -3,10 +3,7 @@ import { definePlugin } from "@/libs/plugin";
 import { registerJoinApprovalRoutes } from "./api";
 import { JoinApprovalDirectory } from "./directory";
 import { JoinApprovalProcessor } from "./processor";
-import {
-    JoinApprovalStore,
-    registerJoinApprovalSchema,
-} from "./store";
+import { JoinApprovalStore, registerJoinApprovalSchema } from "./store";
 
 export default definePlugin({
     id: "join-approval",

@@ -99,9 +99,7 @@ export class JoinApprovalDirectory {
         try {
             const info = await this.#bot.getGroupInfo(groupId);
             name =
-                info.group_name.trim() === ""
-                    ? null
-                    : info.group_name.trim();
+                info.group_name.trim() === "" ? null : info.group_name.trim();
         } catch (error) {
             this.#logger.debug(
                 `Failed to read group name for ${groupId}: ${

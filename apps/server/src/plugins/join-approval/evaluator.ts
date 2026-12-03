@@ -14,9 +14,7 @@ export type JoinApprovalRequest = Pick<
  * 官方事件可能用 verify_message，也可能用 admin_review_qa 的问答答案；
  * 两者都是申请人填写的文本，统一送入关键词匹配。
  */
-export function extractJoinRequestNote(
-    request: JoinApprovalRequest
-): string {
+export function extractJoinRequestNote(request: JoinApprovalRequest): string {
     const parts: string[] = [];
     const verify = request.verify_info;
 
