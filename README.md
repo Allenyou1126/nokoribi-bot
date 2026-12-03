@@ -469,6 +469,55 @@ QQ 私聊：
 - 缺少或无效 Token 返回 401；不是该群群主/管理员返回 403；请求体或数值非法返回 400。
 - 更新或删除配置会取消该群尚未执行的禁言任务。
 
+### furry-image 管理
+
+所有路由都需要 Bearer Token，并要求 Token 对应用户拥有 `furry-image` 角色；
+super user 自动放行。角色可通过 `PUT /api/auth/users/:id/roles` 分配（需要
+`auth-role-manage`）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/furry-image/furries` | 列出毛毛、别名与图片数量 |
+| `POST` | `/api/furry-image/furries` | 新增毛毛；请求体 `{"name":"俊杰"}` |
+| `GET` | `/api/furry-image/furries/:id` | 毛毛详情，包含别名与图片列表 |
+| `PATCH` | `/api/furry-image/furries/:id` | 重命名毛毛；请求体 `{"name":"新名称"}` |
+| `DELETE` | `/api/furry-image/furries/:id` | 删除毛毛、别名、图片记录及图片文件 |
+| `PUT` | `/api/furry-image/furries/:id/aliases` | 绑定别名；请求体 `{"alias":"JJ"}`，已存在时移动到该毛毛 |
+| `DELETE` | `/api/furry-image/furries/:id/aliases` | 解绑别名；请求体 `{"alias":"JJ"}` |
+| `POST` | `/api/furry-image/furries/:id/images` | 上传图片；`multipart/form-data`，字段 `file` |
+| `GET` | `/api/furry-image/furries/:id/images` | 列出该毛毛的图片 |
+| `GET` | `/api/furry-image/images/:id/file` | 读取图片二进制，需要同样的 Bearer Token |
+| `DELETE` | `/api/furry-image/images/:id` | 删除图片记录及文件 |
+
+上传限制：png / jpeg / gif / webp / bmp，单张不超过 10MB。文件名由服务端生成，
+图片写入配置目录下的 `data/furimg/<furryId>/`。
+
+图片响应形如：
+
+```json
+{
+    "id": 1,
+    "furryId": 1,
+    "path": "1/<uuid>.png",
+    "url": "/api/furry-image/images/1/file"
+}
+```
+
+`url` 是相对路径，读取时仍需携带 Bearer Token。例如：
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:15156/api/furry-image/furries
+
+curl -H "Authorization: Bearer $TOKEN" \
+  -F "file=@./fur.png" \
+  http://127.0.0.1:15156/api/furry-image/furries/1/images
+```
+
+- 缺少/无效 Token 返回 401；无 `furry-image` 角色返回 403。
+- 名称重复返回 409；毛毛、别名或图片不存在返回 404；请求体或图片格式非法返回 400；上传超限返回 413。
+- 删除毛毛会级联删除别名与图片记录，并尽力删除对应图片文件。
+
 ## 插件
 
 插件位于 `apps/server/src/plugins/<id>/index.ts`，默认导出 `definePlugin()`：
@@ -502,8 +551,8 @@ export default definePlugin({
 ### furry-image
 
 迁移自上游 `main` 分支的 Fraq.js 版 `src/plugins/furry-image`，读取现有
-`furimg_furries` / `furimg_aliases` / `furimg_images` 三张表，以及数据库文件
-同目录下的 `furimg/` 图片（默认 `./data/furimg`）。旧库无需重新导入。
+`furimg_furries` / `furimg_aliases` / `furimg_images` 三张表，以及配置目录
+下的 `data/furimg/` 图片。旧库无需重新导入。
 
 | 命令             | 说明                                                          |
 | ---------------- | ------------------------------------------------------------- |
@@ -520,8 +569,8 @@ export default definePlugin({
 文件或素材上传失败时，降级为普通图片消息 + 无图 Markdown 按钮卡片。自定义
 按钮需要机器人具备平台的自定义按钮权限。
 
-上游的 `/furimg furry|alias|image` 管理命令未迁移：旧版依赖 `super_user`
-上下文，新框架暂未提供超管权限模型；本插件只负责读取现有数据。
+管理通过 HTTP API 完成，见「API → furry-image 管理」；需要 `furry-image`
+角色。旧版的 `/furimg furry|alias|image` 聊天命令不再提供。
 
 ### keyword-bomb
 

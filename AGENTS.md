@@ -56,7 +56,7 @@ Nix：
 - `apps/server/src/middlewares/logger.ts`：Hono 请求日志中间件，按 `-->` / `<--` / `xxx` 记录请求、响应与异常请求（分类 `http`，4xx 记 warn、5xx 记 error）
 - `apps/server/src/middlewares/dashboard.ts`：托管 Dashboard 构建产物，接受 `text/html` 的非 `/api` GET 请求回退到 `index.html`
 - `apps/server/src/plugins/`：插件目录，每个插件为 `<id>/index.ts` 并默认导出 `definePlugin()`；启动时自动发现，新增插件后需重启 dev 进程
-- `apps/server/src/plugins/furry-image/`：读取上游 `furimg_*` 表与数据库同目录 `furimg/` 图片，注册 `/来只毛 [名称]`、`/来只<名称>`；本地图片经素材管理上传为 `qqbot-media://` 后嵌入 Markdown，与“再来一张”按钮同条发送
+- `apps/server/src/plugins/furry-image/`：读取上游 `furimg_*` 表与配置目录 `data/furimg/` 图片，注册 `/来只毛 [名称]`、`/来只<名称>`；本地图片经素材管理上传为 `qqbot-media://` 后嵌入 Markdown，与“再来一张”按钮同条发送；提供 `/api/furry-image/*` 管理 API（Bearer Token + `furry-image` 角色）
 - `apps/server/src/plugins/keyword-bomb/`：监听群消息，按 `keyword_bomb_groups` 中的每群配置在随机延时后禁言命中关键词的发送者；注册 `/api/keyword-bomb/:groupId` 群级配置 API（Token + 群管理员守卫）
 - `apps/server/src/routes/api.ts`：JSON API，当前提供 `GET /api/health`
 - `apps/server/scripts/copy-dashboard.mjs`：构建时把 `apps/dashboard/dist` 复制到 `apps/server/dist/public`

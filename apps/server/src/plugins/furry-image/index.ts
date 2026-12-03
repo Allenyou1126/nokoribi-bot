@@ -3,6 +3,8 @@ import { param } from "@/libs/command";
 import { getConfigDir } from "@/libs/config";
 import { definePlugin } from "@/libs/plugin";
 
+import { registerFurryImageRoutes } from "./api";
+import { FurryImageAdminService } from "./management";
 import { FurryImageSender } from "./sender";
 import {
     FurryImageStore,
@@ -54,7 +56,7 @@ async function replyRandomImage(
 
 export default definePlugin({
     id: "furry-image",
-    async setup({ bot, cmd, db, logger }) {
+    async setup({ api, bot, cmd, db, logger }) {
         const imageRoot = resolveImageRoot(getConfigDir());
         registerFurryImageSchema(db.schemas);
         const store = new FurryImageStore(db.db, imageRoot);
@@ -64,6 +66,10 @@ export default definePlugin({
             store,
             sender: new FurryImageSender(bot, logger),
         };
+        registerFurryImageRoutes(api, {
+            service: new FurryImageAdminService(db.db, store, logger),
+            logger,
+        });
 
         // 精确命令必须先于正则注册，否则 /来只毛 会被“来只”正则捕获为名称“毛”。
         cmd.command(COMMAND_RANDOM)

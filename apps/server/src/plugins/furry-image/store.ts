@@ -49,11 +49,7 @@ function pickRandom<T>(items: readonly T[]): T | undefined {
     return items[randomInt(items.length)];
 }
 
-/**
- * 图片根目录跟随数据库文件，默认与上游 `data/furimg` 布局一致。
- *
- * `:memory:` 数据库没有实际目录，退回配置目录下的 `data/furimg`。
- */
+/** 图片根目录固定在配置目录下的 `data/furimg`，与上游默认布局一致。 */
 export function resolveImageRoot(configDir: string): string {
     return path.resolve(configDir, "data", IMAGE_DIRECTORY);
 }
@@ -123,6 +119,10 @@ export class FurryImageStore {
     constructor(db: Kysely<DatabaseSchema>, imageRoot: string) {
         this.#db = db;
         this.#imageRoot = imageRoot;
+    }
+
+    getImageRoot(): string {
+        return this.#imageRoot;
     }
 
     async ensureImageRoot(): Promise<void> {
