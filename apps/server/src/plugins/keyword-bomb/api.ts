@@ -4,13 +4,15 @@ import type { Logger } from "log4js";
 import { z } from "zod";
 
 import {
+    getGroupPermission,
     GroupPermission,
     requireGroupPermission,
     tokenAuth,
 } from "@/libs/auth";
-import { badRequest, notFound } from "@/libs/auth/responses";
+import { badRequest, forbidden, notFound, unauthorized } from "@/libs/auth/responses";
 import { maskOpenId } from "@/libs/auth/tokens";
 
+import type { KeywordBombDirectory } from "./directory";
 import { KeywordBombConfigError } from "./errors";
 import type { KeywordBombStore } from "./store";
 import { KEYWORD_BOMB_LIMITS } from "./types";
@@ -41,6 +43,7 @@ const ConfigUpdateSchema = z.object({
 
 export type KeywordBombApiDependencies = {
     readonly store: KeywordBombStore;
+    readonly directory: KeywordBombDirectory;
     readonly cancelGroup: (groupId: string) => void;
     readonly logger: Logger;
 };
@@ -54,6 +57,46 @@ export function registerKeywordBombRoutes(
     const requireGroupAdmin = requireGroupPermission({
         source: { kind: "path", name: "groupId" },
         min: GroupPermission.Admin,
+    });
+
+    api.get("/keyword-bomb/groups", authenticate, async (c) => {
+        const auth = c.get("auth");
+        const bot = c.get("bot");
+        if (auth === undefined) {
+            return unauthorized(c);
+        }
+        if (bot === undefined) {
+            return forbidden(c);
+        }
+
+        const known = await dependencies.directory.list();
+        const groups = [];
+        for (const group of known) {
+            if (!auth.user.superUser) {
+                const permission = await getGroupPermission(
+                    bot,
+                    group.group_id,
+                    auth.user.openid
+                );
+                if (
+                    permission !== GroupPermission.Admin &&
+                    permission !== GroupPermission.Owner
+                ) {
+                    continue;
+                }
+            }
+            const config = await dependencies.store.get(group.group_id);
+            groups.push({
+                groupId: group.group_id,
+                name:
+                    group.group_name?.trim() ||
+                    `群 ${maskOpenId(group.group_id)}`,
+                configured: config !== undefined,
+                updatedAt: group.last_seen_at,
+            });
+        }
+
+        return c.json({ groups });
     });
 
     api.get(BASE_PATH, authenticate, requireGroupAdmin, async (c) => {

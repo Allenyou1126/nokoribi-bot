@@ -142,6 +142,15 @@ async function resolveGroupPermission(
     }
 }
 
+/** 读取用户在群内的权限；供需要逐群过滤的列表接口复用缓存。 */
+export function getGroupPermission(
+    bot: Bot,
+    groupOpenId: string,
+    memberOpenId: string
+): Promise<GroupPermission | undefined> {
+    return resolveGroupPermission(bot, groupOpenId, memberOpenId);
+}
+
 async function readGroupOpenId(
     c: Context,
     source: GroupIdSource

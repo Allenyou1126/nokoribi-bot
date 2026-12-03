@@ -1,5 +1,9 @@
 export { registerAuthCommands } from "./commands";
-export { GroupPermission, requireGroupPermission } from "./group-permission";
+export {
+    getGroupPermission,
+    GroupPermission,
+    requireGroupPermission,
+} from "./group-permission";
 export type {
     GroupIdSource,
     RequireGroupPermissionOptions,

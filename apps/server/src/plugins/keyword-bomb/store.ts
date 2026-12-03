@@ -13,14 +13,23 @@ import type {
 const SCHEMA_NAME = "keyword-bomb";
 const MIGRATION_NAME = "001_create_keyword_bomb_tables";
 const TABLE_NAME = "keyword_bomb_groups";
+const KNOWN_GROUPS_TABLE = "keyword_bomb_known_groups";
 const LEGACY_TABLE_NAME = "keyword_mute_groups";
 
 declare module "@/libs/database" {
     // oxlint-disable-next-line typescript/consistent-type-definitions -- 声明合并必须使用 interface
     interface DatabaseSchema {
         keyword_bomb_groups: KeywordBombGroupRow;
+        keyword_bomb_known_groups: KeywordBombKnownGroupRow;
     }
 }
+
+export type KeywordBombKnownGroupRow = {
+    group_id: string;
+    group_name: string | null;
+    last_seen_at: string;
+    name_updated_at: string | null;
+};
 
 async function createTable(db: Kysely<DatabaseSchema>): Promise<void> {
     await db.schema
@@ -60,6 +69,27 @@ export function registerKeywordBombSchema(schemas: SchemaRegistry): void {
                         return;
                     }
                     await createTable(db);
+                },
+            },
+            "002_create_keyword_bomb_known_groups": {
+                async up(db) {
+                    const tables = (await db.introspection.getTables()).map(
+                        (table) => table.name
+                    );
+                    if (tables.includes(KNOWN_GROUPS_TABLE)) {
+                        return;
+                    }
+                    await db.schema
+                        .createTable(KNOWN_GROUPS_TABLE)
+                        .addColumn("group_id", "text", (column) =>
+                            column.primaryKey()
+                        )
+                        .addColumn("group_name", "text")
+                        .addColumn("last_seen_at", "text", (column) =>
+                            column.notNull()
+                        )
+                        .addColumn("name_updated_at", "text")
+                        .execute();
                 },
             },
         },
