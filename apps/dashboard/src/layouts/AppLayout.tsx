@@ -1,7 +1,6 @@
 /* oxlint-disable max-lines, import/max-dependencies -- 布局集中管理导航、顶栏与响应式骨架，拆分会重复传递健康状态与导航开关 */
 import { useMediaQuery } from "@mantine/hooks";
 import {
-    Bomb,
     LayoutDashboard,
     Menu,
     PawPrint,
@@ -33,9 +32,6 @@ function pageLabel(pathname: string): string {
     }
     if (pathname === "/users") {
         return "用户与角色";
-    }
-    if (pathname === "/keyword-bomb") {
-        return "猜词炸弹";
     }
     if (pathname === "/furry-image") {
         return "毛毛图库";
@@ -156,14 +152,6 @@ function Rail({ user, state, closeNav, inert }: RailProps) {
                         strokeWidth={1.8}
                     />
                     <span className="rail__label">毛毛图库</span>
-                </NavLink>
-                <NavLink
-                    className="rail__link"
-                    to="/keyword-bomb"
-                    onClick={closeNav}
-                >
-                    <Bomb className="rail__icon" size={18} strokeWidth={1.8} />
-                    <span className="rail__label">猜词炸弹</span>
                 </NavLink>
                 <NavLink
                     className="rail__link"

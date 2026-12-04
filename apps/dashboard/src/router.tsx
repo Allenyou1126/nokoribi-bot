@@ -55,13 +55,6 @@ export const router = createBrowserRouter([
                         ),
                     },
                     {
-                        path: "keyword-bomb",
-                        lazy: lazyPage(
-                            () => import("@/pages/KeywordBombPage"),
-                            "KeywordBombPage"
-                        ),
-                    },
-                    {
                         path: "join-approval",
                         lazy: lazyPage(
                             () => import("@/pages/JoinApprovalPage"),

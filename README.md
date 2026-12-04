@@ -443,46 +443,24 @@ QQ 私聊：
 - 一个 QQ 用户最多持有一个 Token；群聊不会签发。
 - Token 只在签发消息中显示一次；泄露后立即重签。
 
-### keyword-bomb 群配置
+### guess-word 词库管理
 
-所有路由都需要 Bearer Token，并要求 Token 对应用户是目标群的群主或管理员。
-`:groupId` 是 QQ 群 `group_openid`，不是群号。
+所有路由都需要 Bearer Token，并要求用户拥有 `guess-word` 角色（SuperUser 放行）。
+群开关与选库走群命令，不通过 HTTP；HTTP 只管理全局词库。
 
-| 方法     | 路径                         | 说明                                                         |
-| -------- | ---------------------------- | ------------------------------------------------------------ |
-| `GET`    | `/api/keyword-bomb/:groupId` | 读取该群配置；未配置时返回 404                               |
-| `PUT`    | `/api/keyword-bomb/:groupId` | 创建或更新配置；字段均可选，省略时沿用已有值，新群使用默认值 |
-| `DELETE` | `/api/keyword-bomb/:groupId` | 删除配置并停用；幂等，成功返回 204                           |
+| 方法     | 路径                          | 说明                                       |
+| -------- | ----------------------------- | ------------------------------------------ |
+| `GET`    | `/api/guess-word/banks`       | 词库列表，含词数与使用群数                 |
+| `POST`   | `/api/guess-word/banks`       | 新建词库，body `{ name, words: string[] }` |
+| `GET`    | `/api/guess-word/banks/:id`   | 词库详情，含完整词表                       |
+| `PUT`    | `/api/guess-word/banks/:id`   | 更新名称/词表；使用中清空返回 400          |
+| `DELETE` | `/api/guess-word/banks/:id`   | 删除词库；仍被群加入时返回 409             |
+| `POST`   | `/api/guess-word/banks/import` | 导入词库，body `{ mode, data, name? }`     |
 
-`PUT` 请求体：
-
-```json
-{
-    "keywords": ["广告", "加群"],
-    "delayMinSeconds": 5,
-    "delayMaxSeconds": 15,
-    "muteSeconds": 600
-}
-```
-
-响应为完整配置：
-
-```json
-{
-    "groupId": "group-openid",
-    "keywords": ["广告", "加群"],
-    "delayMinSeconds": 5,
-    "delayMaxSeconds": 15,
-    "muteSeconds": 600,
-    "createdAt": "2026-12-03T00:00:00.000Z",
-    "updatedAt": "2026-12-03T00:00:00.000Z"
-}
-```
-
-- `keywords` 会被 trim、去空并按大小写不敏感去重；单群最多 200 个，单个最多 100 字符。
-- 延时范围为 0–3600 秒且最小 ≤ 最大；禁言时长为 1–2592000 秒。
-- 缺少或无效 Token 返回 401；不是该群群主/管理员返回 403；请求体或数值非法返回 400。
-- 更新或删除配置会取消该群尚未执行的禁言任务。
+- 名称 1–50 字符，按 trim 后大小写不敏感查重；单个词 1–64 字符，每库最多 5000 词，重复词自动去掉。
+- `import` 的 `data` 可以是 `{ "分类": ["词", ...] }` 或 `["词", ...]`；`mode` 为 `split` 时每个分类建一个词库，为 `merge` 时全部合并进 `name` 指定的词库（默认「导入词库」）。
+- 同名词库会被覆盖词表；已加入该词库的群不受影响，下一轮使用新词表。
+- 缺少/无效 Token 返回 401；没有 `guess-word` 角色返回 403；请求体非法返回 400；词库不存在返回 404；使用中删除返回 409。
 
 ### join-approval 群配置
 
@@ -679,44 +657,34 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 毛毛、增删改、别名维护、图片上传/预览/删除。图集按每页 24 张分页，翻页只请求
 目标页；tile 进入视口后才拉取图片，上传按钮在图集头，整块图集也接受拖放文件。
 
-### keyword-bomb
+### guess-word
 
-按群配置监听群消息：命中关键词后随机等待一段时间，再禁言发送者。
+群聊猜词玩法：每群一轮一个隐藏词，机器人用 BGE-small 对普通消息做整句相似度，按 40/50/60 分档回复线索；猜中 +1 分并立即换词。每群默认关闭，由群主/管理员开启并选择词库。
 
-- 只有 `keyword_bomb_groups` 表中存在对应配置行的群才会生效；配置行存在即视为白名单与启用状态。
-- 所有会进入命令分发流程的消息都会被忽略：群聊 @ 消息，以及群聊中以 `/` 开头且内容非空的普通消息。其余群消息才会参与关键词检测。
-- 关键词保存在 `keywords` 列，内容为 JSON 字符串数组，采用大小写不敏感的子串匹配。
-- 命中后随机等待 `delay_min_seconds`–`delay_max_seconds` 秒，再禁言 `mute_seconds` 秒；群主/管理员不会被禁言。
-- 同一群同一成员在等待期间只调度一次；待执行任务仅保存在内存中，进程重启会丢失。
+- 一个群可以同时加入多个词库，抽词池是这些库的并集；同一群最近 20 轮的词不重复，词池耗尽时允许重复；并集为空时自动暂停。
+- 线索只回复 40 分以上的普通消息：40–49.9 👀、50–59.9 💡、60+ 🔥，格式为「表情 + 一位小数 + 表情 +（答案是 N 个字）」；低于 40 静默。纯图片/表情、命令消息、机器人自己的消息不参与评分。
+- 直接发词、或 `@机器人 猜 候选词` 算猜中；`@机器人 猜` 猜错回复「没猜中，再试试。」。胜利回复总是公布本轮答案与新轮字数。
+- 每群独立计分；日榜按北京时间 00:00–24:00，累计分跨日保留；重启后静默恢复开关、已加入词库、当前轮与积分。
+- 旧 `keyword_bomb_*` 表保留但不迁移；旧玩法不再注册。
 
-群聊命令：
+群命令（`/猜词` 仅接受斜杠形式）：
 
-| 命令                          | 说明                                                                                          |
-| ----------------------------- | --------------------------------------------------------------------------------------------- |
-| `/keyword-bomb-start`         | 群主/管理员用当前群已配置的炸弹词开局，发送 Markdown 规则与「提交答案」按钮；重复执行静默忽略 |
-| `/keyword-bomb-answer <猜测>` | 提交猜测；猜错禁言 1 分钟，猜中删除配置并关闭游戏                                             |
+| 命令                        | 权限        | 说明                                       |
+| --------------------------- | ----------- | ------------------------------------------ |
+| `/猜词 开启 [词库名]`       | 群主/管理员 | 加入词库并开启；不带库名时用已加入的集合   |
+| `/猜词 关闭 [词库名]`       | 群主/管理员 | 移出词库；不带库名时关闭游戏并保留集合     |
+| `/猜词 词库`                | 所有群友    | 列出词库名、词数与是否已加入；不显示词表   |
+| `/猜词 日榜` / `/猜词 总榜` | 所有群友    | Markdown 前 10、同分并列；失败降级纯文本   |
 
-- start 不会创建配置或生成答案，需要先通过 `/api/keyword-bomb/:groupId` 或 Dashboard 配置炸弹词。
-- 配置存在即视为猜词炸弹已生效；start 只负责公告和按钮，不是启用/停用开关。
-- 规则会读取当前配置的真实延迟区间与禁言时长，并说明“直接触发炸弹词会延迟禁言”。
-- 按钮点击后自动填充 `/keyword-bomb-answer `，由用户补上猜测词；自定义按钮需要平台权限，Markdown/按钮发送失败时会降级为纯文本规则。
-- 答对后删除该群配置（与 Dashboard 关闭一致），取消等待中的延迟禁言，并清除公告标记。
-- 公告标记只存在内存中，用于忽略同一进程内的重复 start；机器人重启后会丢失，重启后的第一次 start 会重新公告。
-- answer 是命令消息，不会触发普通消息的延迟炸弹；群主/管理员猜错不会被禁言。
+玩家查询：`@机器人 分数`、`@机器人 字数`、`@机器人 猜 候选词`。想猜的词本身是「分数/字数/日榜/总榜」时用 `猜` 前缀。
 
-配置表 `keyword_bomb_groups`：
+评分器在 Node 内运行（`onnxruntime-node` + `@huggingface/tokenizers`），使用与 Python demo 相同的 `Xenova/bge-small-zh-v1.5` int8 ONNX 与 tokenizer：
 
-| 列                                        | 说明                                       |
-| ----------------------------------------- | ------------------------------------------ |
-| `group_id`                                | QQ 群 `group_openid`，主键                 |
-| `keywords`                                | JSON 字符串数组，例如 `["广告","加群"]`    |
-| `delay_min_seconds` / `delay_max_seconds` | 随机延时区间，默认 5–15 秒，允许 0–3600 秒 |
-| `mute_seconds`                            | 禁言时长，默认 600 秒，允许 1–2592000 秒   |
-| `created_at` / `updated_at`               | ISO 时间                                   |
+- 模型首次缺失时下载到 `data/models/bge-small-zh-v1.5/`；可用 `GUESS_WORD_MODEL_DIR` 指向已有目录。下载不做 SHA-256 校验。
+- 长消息按 510 个内容 token 分块，取 CLS 向量加权平均；与 Python demo 的 overflow 行为一致。
+- 模型加载失败时仅线索不可用，猜中/查询仍可用；不会阻塞 Bot 启动。
 
-单群最多 200 个关键词，单个关键词最多 100 字符。运行前提：机器人已开启群内全部消息接收，并且是群管理员、具备群成员禁言接口权限。
-
-升级说明：首次启动时会检测旧版 `keyword_mute_groups` 表；如果存在且新表不存在，会原地改名复用并保留已有配置。
+词库表：`guess_word_banks`、`guess_word_bank_words`、`guess_word_groups`、`guess_word_group_banks`、`guess_word_rounds`、`guess_word_scores`、`guess_word_members`。词库通过 `/api/guess-word/banks` 管理，需要 `guess-word` 角色；Dashboard 词库页在后续提交接入。
 
 ### join-approval
 
@@ -816,13 +784,15 @@ export default definePlugin({
 | `pnpm lint:fix`  | oxlint 自动修复                         |
 | `pnpm format`    | oxfmt 格式化整个仓库                    |
 
-当前没有测试框架；认证相关改动可运行 `test:auth`，keyword-bomb 相关改动可运行
-`test:keyword-bomb`（配置 API）与 `test:keyword-bomb-game`（猜词逻辑、消息与命令），
-join-approval 相关改动可运行 `test:join-approval`（配置 API、群组列表、目录、判定与审批处理器）：
+当前没有测试框架；认证相关改动可运行 `test:auth`，guess-word 相关改动可运行
+`test:guess-word`（数据层、游戏、命令与监听）、`test:guess-word-api`（词库管理 API）
+与 `test:guess-word-model`（真实 BGE 模型分档/分块），join-approval 相关改动可运行
+`test:join-approval`（配置 API、群组列表、目录、判定与审批处理器）：
 
 ```bash
 pnpm --filter @nokoribi/server run test:auth
-pnpm --filter @nokoribi/server run test:keyword-bomb
-pnpm --filter @nokoribi/server run test:keyword-bomb-game
+pnpm --filter @nokoribi/server run test:guess-word
+pnpm --filter @nokoribi/server run test:guess-word-api
+pnpm --filter @nokoribi/server run test:guess-word-model
 pnpm --filter @nokoribi/server run test:join-approval
 ```

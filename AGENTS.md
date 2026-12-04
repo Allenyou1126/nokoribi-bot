@@ -58,12 +58,12 @@ Nix：
 - `apps/server/src/middlewares/dashboard.ts`：托管 Dashboard 构建产物，接受 `text/html` 的非 `/api` GET 请求回退到 `index.html`
 - `apps/server/src/plugins/`：插件目录，每个插件为 `<id>/index.ts` 并默认导出 `definePlugin()`；启动时自动发现，新增插件后需重启 dev 进程
 - `apps/server/src/plugins/furry-image/`：读取上游 `furimg_*` 表与配置目录 `data/furimg/` 图片，注册 `/来只毛 [名称]`、`/来只<名称>`；本地图片经素材管理上传为 `qqbot-media://` 后嵌入 Markdown，与“再来一张”按钮同条发送；提供 `/api/furry-image/*` 管理 API（Bearer Token + `furry-image` 角色）
-- `apps/server/src/plugins/keyword-bomb/`：监听群消息，按 `keyword_bomb_groups` 中的每群配置在随机延时后禁言命中关键词的发送者；注册 `/api/keyword-bomb/:groupId` 群级配置 API（Token + 群管理员守卫）与 `/keyword-bomb-start`、`/keyword-bomb-answer` 猜词命令
+- `apps/server/src/plugins/guess-word/`：用 BGE-small 整句相似度做群聊猜词；`/猜词` 开关/选库/榜单与 `@机器人 分数/字数/猜`；注册 `/api/guess-word/banks` 词库管理 API（`guess-word` 角色），模型首次下载到 `data/models/`；旧 `keyword_bomb_*` 表保留
 - `apps/server/src/plugins/join-approval/`：监听入群申请，按 `join_approval_groups` 中的每群配置与加群备注关键词自动通过；注册 `/api/join-approval/*` 群级配置与群组列表 API（Token + 群管理员守卫）；QQ 等级条件仅 Dashboard 禁用占位，不参与判定
 - `apps/server/src/routes/api.ts`：JSON API，当前提供 `GET /api/health`
 - `apps/server/scripts/copy-dashboard.mjs`：构建时把 `apps/dashboard/dist` 复制到 `apps/server/dist/public`
 - `apps/dashboard/`：Vite + React SPA，入口 `src/main.tsx`，路由 `src/router.tsx`
-- `apps/dashboard/src/styles/`：`tokens.css`、`base.css`、`shell.css`、`ui.css` 为入口样式；`overview.css`、`login.css`、`users.css`、`furry-image.css`、`keyword-bomb.css`、`join-approval.css` 由对应页面模块 import，随路由懒加载
+- `apps/dashboard/src/styles/`：`tokens.css`、`base.css`、`shell.css`、`ui.css` 为入口样式；`overview.css`、`login.css`、`users.css`、`furry-image.css`、`guess-word.css`、`join-approval.css` 由对应页面模块 import，随路由懒加载
 - `apps/dashboard/src/components/ui/`：`Switch`、`Chip`/`ChipList`、`Gate`、`SaveBar` 共享控件，样式集中在 `src/styles/ui.css`，页面只保留布局与状态修饰
 - `apps/dashboard/src/pages/FurryImagePage.tsx`：毛毛图库页面，调用 `/api/furry-image/*` 管理毛毛、别名与图片，需要 `furry-image` 角色
 - `apps/dashboard/src/pages/JoinApprovalPage.tsx`：入群审批设置页，调用 `/api/join-approval/*` 管理每群开关与关键词条件；等级条件为禁用占位

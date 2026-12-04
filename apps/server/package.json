@@ -8,8 +8,6 @@
         "dev": "tsx watch src/main.ts",
         "start": "node dist/main.mjs",
         "test:auth": "tsx scripts/auth-smoke.ts",
-        "test:keyword-bomb-game": "tsx scripts/keyword-bomb-game-smoke.ts",
-        "test:keyword-bomb": "tsx scripts/keyword-bomb-smoke.ts",
         "test:guess-word": "tsx scripts/guess-word-smoke.ts",
         "test:guess-word-api": "tsx scripts/guess-word-api-smoke.ts",
         "test:guess-word-model": "tsx scripts/guess-word-model-smoke.ts",
