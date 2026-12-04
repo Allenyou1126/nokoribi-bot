@@ -110,9 +110,7 @@ async function replyCorrect(
     logger: Logger
 ): Promise<void> {
     try {
-        await session.reply(
-            segment.markdown(buildCorrectMarkdown(keyword))
-        );
+        await session.reply(segment.markdown(buildCorrectMarkdown(keyword)));
         return;
     } catch (error) {
         logger.warn(
@@ -165,8 +163,7 @@ export function registerKeywordBombCommands(
                 return;
             }
 
-            const memberOpenid =
-                session.sender.user_openid ?? session.user_id;
+            const memberOpenid = session.sender.user_openid ?? session.user_id;
             if (!memberOpenid) {
                 logger.warn(
                     `Cannot resolve member openid for keyword bomb answer in group "${session.group_id}".`

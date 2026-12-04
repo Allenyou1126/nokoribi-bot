@@ -18,7 +18,23 @@ export type FurryDetail = {
     id: number;
     name: string;
     aliases: string[];
+    imageCount: number;
+};
+
+export type FurryImagePage = {
     images: FurryImageSummary[];
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+};
+
+export const IMAGE_PAGE_SIZE = 24;
+
+type FurryImagesQuery = {
+    readonly page: number;
+    readonly pageSize?: number;
+    readonly signal?: AbortSignal;
 };
 
 export type FurryAliasResult = {
@@ -75,6 +91,24 @@ export async function fetchFurryDetail(
         throw await readApiError(response);
     }
     return (await response.json()) as FurryDetail;
+}
+
+export async function fetchFurryImages(
+    id: number,
+    query: FurryImagesQuery
+): Promise<FurryImagePage> {
+    const parameters = new URLSearchParams({
+        page: String(query.page),
+        pageSize: String(query.pageSize ?? IMAGE_PAGE_SIZE),
+    });
+    const response = await apiFetch(
+        `/api/furry-image/furries/${id}/images?${parameters.toString()}`,
+        { signal: query.signal }
+    );
+    if (!response.ok) {
+        throw await readApiError(response);
+    }
+    return (await response.json()) as FurryImagePage;
 }
 
 export async function createFurry(name: string): Promise<FurryCreateResult> {

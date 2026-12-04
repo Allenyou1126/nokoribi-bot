@@ -1,5 +1,5 @@
 import { ImageOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import { fetchFurryImageBlob } from "@/lib/furry-image-api";
@@ -34,12 +34,43 @@ function imageErrorMessage(error: unknown): string {
  * 通过 Bearer Token 拉取受保护图片，再以 Object URL 展示。
  *
  * `<img src>` 无法携带 Authorization 头；父组件应在图片源变化时用 key
- * 重新挂载，避免短暂显示旧图。
+ * 重新挂载，避免短暂显示旧图。进入视口（含 300px 余量）后才发起请求，
+ * 分页下的离屏图片不会提前占用服务器与解码资源。
  */
 export function AuthedImage({ src, alt, className }: AuthedImageProps) {
     const [state, setState] = useState<ImageState>({ status: "loading" });
+    const [visible, setVisible] = useState(
+        () => typeof IntersectionObserver === "undefined"
+    );
+    const skeletonRef = useRef<HTMLSpanElement>(null);
 
     useEffect(() => {
+        if (visible) {
+            return;
+        }
+        const node = skeletonRef.current;
+        if (node === null) {
+            return;
+        }
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    setVisible(true);
+                    observer.disconnect();
+                }
+            },
+            { rootMargin: "300px" }
+        );
+        observer.observe(node);
+        return () => {
+            observer.disconnect();
+        };
+    }, [visible]);
+
+    useEffect(() => {
+        if (!visible) {
+            return;
+        }
         let active = true;
         let objectUrl: string | undefined;
         const controller = new AbortController();
@@ -72,10 +103,16 @@ export function AuthedImage({ src, alt, className }: AuthedImageProps) {
                 URL.revokeObjectURL(objectUrl);
             }
         };
-    }, [src]);
+    }, [src, visible]);
 
     if (state.status === "loading") {
-        return <span className="fi-image-skeleton" aria-label={alt} />;
+        return (
+            <span
+                ref={skeletonRef}
+                className="fi-image-skeleton"
+                aria-label={alt}
+            />
+        );
     }
 
     if (state.status === "error") {

@@ -156,8 +156,7 @@ export class KeywordBombGame {
             return {
                 status: "wrong",
                 muted: false,
-                error:
-                    error instanceof Error ? error.message : String(error),
+                error: error instanceof Error ? error.message : String(error),
             };
         }
     }

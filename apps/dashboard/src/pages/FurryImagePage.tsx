@@ -8,12 +8,13 @@ import {
     ShieldAlert,
     ShieldCheck,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 
 import { useAuth } from "@/auth/useAuth";
 import { AuthedImage } from "@/components/AuthedImage";
 import { FurryDetailPanel } from "@/components/furry-image/FurryDetailPanel";
+import type { GalleryView } from "@/components/furry-image/FurryDetailPanel";
 import { FurryDirectory } from "@/components/furry-image/FurryDirectory";
 import { Gate } from "@/components/ui/Gate";
 import { ApiError } from "@/lib/api";
@@ -22,7 +23,9 @@ import {
     deleteFurry,
     deleteFurryImage,
     fetchFurryDetail,
+    fetchFurryImages,
     fetchFurrySummaries,
+    IMAGE_PAGE_SIZE,
     removeFurryAlias,
     renameFurry,
     setFurryAlias,
@@ -30,6 +33,7 @@ import {
 } from "@/lib/furry-image-api";
 import type {
     FurryDetail,
+    FurryImagePage as FurryImagePageData,
     FurryImageSummary,
     FurrySummary,
 } from "@/lib/furry-image-api";
@@ -58,6 +62,7 @@ const MODAL_CLASSES = {
 
 type ListState = "loading" | "ready" | "error";
 type DetailState = "idle" | "loading" | "ready" | "error";
+type GalleryState = "idle" | "loading" | "ready" | "error";
 type NameModalMode = "create" | "rename";
 
 type DeleteTarget =
@@ -312,6 +317,12 @@ export function FurryImagePage() {
     const [detail, setDetail] = useState<FurryDetail | null>(null);
     const [detailState, setDetailState] = useState<DetailState>("idle");
     const [detailError, setDetailError] = useState<string | null>(null);
+    const [galleryPage, setGalleryPage] = useState(1);
+    const [gallery, setGallery] = useState<FurryImagePageData | null>(null);
+    const [galleryState, setGalleryState] = useState<GalleryState>("idle");
+    const [galleryError, setGalleryError] = useState<string | null>(null);
+    const [galleryVersion, setGalleryVersion] = useState(0);
+    const lastSelectedRef = useRef<number | null>(null);
     const [query, setQuery] = useState("");
     const [busy, setBusy] = useState(false);
     const [uploading, setUploading] = useState(0);
@@ -412,6 +423,62 @@ export function FurryImagePage() {
         }
         void loadDetail(selectedId);
     }, [canManage, loadDetail, selectedId]);
+
+    useEffect(() => {
+        if (lastSelectedRef.current === selectedId) {
+            return;
+        }
+        lastSelectedRef.current = selectedId;
+        setGalleryPage(1);
+        setGallery(null);
+        setGalleryState("idle");
+        setGalleryError(null);
+    }, [selectedId]);
+
+    useEffect(() => {
+        if (!canManage || selectedId === null) {
+            setGallery(null);
+            setGalleryState("idle");
+            setGalleryError(null);
+            return;
+        }
+        const controller = new AbortController();
+        setGalleryState("loading");
+        setGalleryError(null);
+        const load = async (): Promise<void> => {
+            try {
+                const next = await fetchFurryImages(selectedId, {
+                    page: galleryPage,
+                    signal: controller.signal,
+                });
+                if (controller.signal.aborted) {
+                    return;
+                }
+                setGallery(next);
+                setGalleryState("ready");
+                if (next.page !== galleryPage) {
+                    setGalleryPage(next.page);
+                }
+            } catch (error) {
+                if (controller.signal.aborted) {
+                    return;
+                }
+                if (error instanceof ApiError && error.status === 403) {
+                    setForbidden(true);
+                    return;
+                }
+                setGalleryError(
+                    actionErrorMessage(error, "无法加载这一页图片")
+                );
+                setGalleryState("error");
+            }
+        };
+        void load();
+        return () => {
+            controller.abort();
+        };
+        // oxlint-disable-next-line react/exhaustive-effect-dependencies -- galleryVersion 只作为手动刷新触发
+    }, [canManage, galleryPage, galleryVersion, selectedId]);
 
     useEffect(() => {
         if (filteredFurries.length === 0) {
@@ -518,12 +585,21 @@ export function FurryImagePage() {
                     color: "teal",
                 });
             } else {
+                const goesBack =
+                    galleryPage > 1 &&
+                    gallery !== null &&
+                    gallery.images.length === 1;
                 await deleteFurryImage(deleteTarget.imageId);
                 setDeleteTarget(null);
                 if (selectedId !== null) {
                     await loadDetail(selectedId, true);
                 }
                 await loadList(true);
+                if (goesBack) {
+                    setGalleryPage(galleryPage - 1);
+                } else {
+                    setGalleryVersion((version) => version + 1);
+                }
                 notifications.show({
                     title: "图片已删除",
                     message: deleteTarget.label,
@@ -539,7 +615,15 @@ export function FurryImagePage() {
         } finally {
             setBusy(false);
         }
-    }, [busy, deleteTarget, loadDetail, loadList, selectedId]);
+    }, [
+        busy,
+        deleteTarget,
+        gallery,
+        galleryPage,
+        loadDetail,
+        loadList,
+        selectedId,
+    ]);
 
     // oxlint-disable-next-line max-statements -- 添加别名集中处理校验、请求、刷新与通知
     const handleAddAlias = useCallback(async () => {
@@ -643,8 +727,21 @@ export function FurryImagePage() {
                 const failed = results.filter(
                     (result) => result.status === "rejected"
                 ).length;
+                const succeeded = valid.length - failed;
                 await loadDetail(detail.id, true);
                 await loadList(true);
+                if (succeeded > 0) {
+                    const nextTotal = detail.imageCount + succeeded;
+                    const lastPage = Math.max(
+                        1,
+                        Math.ceil(nextTotal / IMAGE_PAGE_SIZE)
+                    );
+                    if (lastPage === galleryPage) {
+                        setGalleryVersion((version) => version + 1);
+                    } else {
+                        setGalleryPage(lastPage);
+                    }
+                }
                 if (failed === 0) {
                     notifications.show({
                         title: "图片已上传",
@@ -668,7 +765,7 @@ export function FurryImagePage() {
                 setUploading(0);
             }
         },
-        [busy, detail, loadDetail, loadList, selectedId]
+        [busy, detail, galleryPage, loadDetail, loadList, selectedId]
     );
 
     const handleRefresh = useCallback(() => {
@@ -676,6 +773,7 @@ export function FurryImagePage() {
         void loadList();
         if (selectedId !== null) {
             void loadDetail(selectedId);
+            setGalleryVersion((version) => version + 1);
         }
     }, [loadDetail, loadList, selectedId]);
 
@@ -689,6 +787,14 @@ export function FurryImagePage() {
             void loadDetail(selectedId);
         }
     }, [loadDetail, selectedId]);
+
+    const handleGalleryRetry = useCallback(() => {
+        setGalleryVersion((version) => version + 1);
+    }, []);
+
+    const handleGalleryPageChange = useCallback((next: number) => {
+        setGalleryPage(next);
+    }, []);
 
     const openDeleteFurry = useCallback(() => {
         if (detail !== null) {
@@ -744,6 +850,29 @@ export function FurryImagePage() {
         }),
         [busy, handleUpload, openDeleteImage, uploading]
     );
+    const galleryView = useMemo<GalleryView>(() => {
+        const loading = galleryState === "loading";
+        const page = loading ? galleryPage : (gallery?.page ?? galleryPage);
+        return {
+            images: loading ? [] : (gallery?.images ?? []),
+            page,
+            pageSize: gallery?.pageSize ?? IMAGE_PAGE_SIZE,
+            total: gallery?.total ?? detail?.imageCount ?? 0,
+            totalPages: gallery?.totalPages ?? 0,
+            loading,
+            error: galleryError,
+            onPageChange: handleGalleryPageChange,
+            onRetry: handleGalleryRetry,
+        };
+    }, [
+        detail,
+        gallery,
+        galleryError,
+        galleryPage,
+        galleryState,
+        handleGalleryPageChange,
+        handleGalleryRetry,
+    ]);
 
     return (
         <>
@@ -829,6 +958,7 @@ export function FurryImagePage() {
                                     onRetry={handleDetailRetry}
                                     actions={detailActions}
                                     gallery={galleryActions}
+                                    galleryView={galleryView}
                                 />
                             )}
                         </div>

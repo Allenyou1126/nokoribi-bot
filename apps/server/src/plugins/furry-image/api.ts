@@ -13,10 +13,12 @@ import {
     MAX_UPLOAD_BODY_BYTES,
     nameValidator,
     parseId,
+    readImagePageQuery,
     readUpload,
     sendImageFile,
     serializeDetail,
     serializeImage,
+    serializeImagePage,
     serializeSummary,
 } from "./api-helpers";
 import type { FurryImageAdminService } from "./management";
@@ -139,11 +141,19 @@ function registerImageRoutes(
         if (id instanceof Response) {
             return id;
         }
-        const detail = await service.getFurryDetail(id);
-        if (detail === undefined) {
+        const query = readImagePageQuery(c);
+        if (query instanceof Response) {
+            return query;
+        }
+        const page = await service.listImagePage(
+            id,
+            query.page,
+            query.pageSize
+        );
+        if (page === undefined) {
             return notFound(c, "Furry not found.");
         }
-        return c.json(detail.images.map((image) => serializeImage(image)));
+        return c.json(serializeImagePage(page));
     });
 
     router.get("/images/:id/file", (c) => sendImageFile(c, service));

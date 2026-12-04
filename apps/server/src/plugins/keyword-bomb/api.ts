@@ -9,7 +9,12 @@ import {
     requireGroupPermission,
     tokenAuth,
 } from "@/libs/auth";
-import { badRequest, forbidden, notFound, unauthorized } from "@/libs/auth/responses";
+import {
+    badRequest,
+    forbidden,
+    notFound,
+    unauthorized,
+} from "@/libs/auth/responses";
 
 import type { KeywordBombDirectory } from "./directory";
 import { KeywordBombConfigError } from "./errors";
@@ -99,36 +104,30 @@ export function registerKeywordBombRoutes(
         }
 
         const known = await dependencies.directory.list();
-        const resolved = await mapLimited(
-            known,
-            6,
-            async (group) => {
-                    if (!auth.user.superUser) {
-                        const permission = await getGroupPermission(
-                            bot,
-                            group.group_id,
-                            auth.user.openid
-                        );
-                        if (
-                            permission !== GroupPermission.Admin &&
-                            permission !== GroupPermission.Owner
-                        ) {
-                            return null;
-                        }
-                    }
-                    const config = await dependencies.store.get(
-                        group.group_id
-                    );
-                    return {
-                        groupId: group.group_id,
-                        name:
-                            group.group_name?.trim() ||
-                            `群 ${maskGroupId(group.group_id)}`,
-                        configured: config !== undefined,
-                        updatedAt: group.last_seen_at,
-                    };
+        const resolved = await mapLimited(known, 6, async (group) => {
+            if (!auth.user.superUser) {
+                const permission = await getGroupPermission(
+                    bot,
+                    group.group_id,
+                    auth.user.openid
+                );
+                if (
+                    permission !== GroupPermission.Admin &&
+                    permission !== GroupPermission.Owner
+                ) {
+                    return null;
+                }
             }
-        );
+            const config = await dependencies.store.get(group.group_id);
+            return {
+                groupId: group.group_id,
+                name:
+                    group.group_name?.trim() ||
+                    `群 ${maskGroupId(group.group_id)}`,
+                configured: config !== undefined,
+                updatedAt: group.last_seen_at,
+            };
+        });
         const groups = resolved.filter((group) => group !== null);
 
         return c.json({ groups });
@@ -201,5 +200,4 @@ export function registerKeywordBombRoutes(
         }
         return c.body(null, 204);
     });
-
 }

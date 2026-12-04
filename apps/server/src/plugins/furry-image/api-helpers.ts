@@ -7,12 +7,14 @@ import { z } from "zod";
 import { badRequest, conflict, notFound } from "@/libs/auth/responses";
 
 import { FurryImageAdminError } from "./admin-types";
-import type { FurryDetail, FurrySummary } from "./admin-types";
+import type { FurryDetail, FurryImagePage, FurrySummary } from "./admin-types";
 import type { FurryImageAdminService } from "./management";
 import type { FurryImage } from "./types";
 
 export const FURRY_IMAGE_ROLE = "furry-image";
 export const FURRY_IMAGE_BASE_PATH = "/furry-image";
+export const DEFAULT_IMAGE_PAGE_SIZE = 24;
+export const MAX_IMAGE_PAGE_SIZE = 100;
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_UPLOAD_BODY_BYTES = MAX_IMAGE_BYTES + 1024 * 1024;
@@ -46,6 +48,11 @@ const AliasBodySchema = z.object({
 });
 
 const IdSchema = z.coerce.number().int().positive();
+
+const ImagePageQuerySchema = z.object({
+    page: z.coerce.number().int().min(1),
+    pageSize: z.coerce.number().int().min(1).max(MAX_IMAGE_PAGE_SIZE),
+});
 
 export const nameValidator = validator("json", (value, c) => {
     const result = NameBodySchema.safeParse(value);
@@ -85,6 +92,20 @@ export function parseId(c: Context, parameter: string): number | Response {
     return result.success
         ? result.data
         : badRequest(c, `Invalid ${parameter}.`);
+}
+
+type ImagePageQuery = {
+    readonly page: number;
+    readonly pageSize: number;
+};
+
+/** 解析图片分页参数；缺省为第 1 页、每页 24 张。 */
+export function readImagePageQuery(c: Context): ImagePageQuery | Response {
+    const result = ImagePageQuerySchema.safeParse({
+        page: c.req.query("page") ?? 1,
+        pageSize: c.req.query("pageSize") ?? DEFAULT_IMAGE_PAGE_SIZE,
+    });
+    return result.success ? result.data : badRequest(c, "Invalid pagination.");
 }
 
 function validateUploadSize(c: Context, file: File): Response | undefined {
@@ -176,7 +197,19 @@ export function serializeDetail(detail: FurryDetail): Record<string, unknown> {
         id: detail.furry.id,
         name: detail.furry.name,
         aliases: detail.aliases,
-        images: detail.images.map((image) => serializeImage(image)),
+        imageCount: detail.imageCount,
+    };
+}
+
+export function serializeImagePage(
+    page: FurryImagePage
+): Record<string, unknown> {
+    return {
+        images: page.images.map((image) => serializeImage(image)),
+        page: page.page,
+        pageSize: page.pageSize,
+        total: page.total,
+        totalPages: page.totalPages,
     };
 }
 
@@ -210,6 +243,6 @@ export async function sendImageFile(
     }
     return c.body(new Uint8Array(result.data), 200, {
         "Content-Type": contentTypeForPath(result.image.path),
-        "Cache-Control": "private, max-age=60",
+        "Cache-Control": "private, max-age=31536000, immutable",
     });
 }

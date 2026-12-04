@@ -391,11 +391,11 @@ GET /api/health
 - Dashboard 在 `/login` 输入 Token，校验成功后保存到 `localStorage`；收到 401
   会清除本地 Token 并回到登录页。
 - Dashboard 的「用户与角色」页（`/users`）：
-  - 导航入口仅对 SuperUser 或 `auth-user-read` 显示；无权限直接访问时提示权限不足。
-  - 查看用户、角色、Token hint 与最近使用；支持搜索与角色筛选。
-  - 角色编辑需要 SuperUser 或 `auth-role-manage`；SuperUser 编辑需要 SuperUser 或
-    `auth-superuser-manage`。
-  - 角色候选来自 `/api/auth/roles` 与已加载用户角色并集；页面不硬编码角色词典。
+    - 导航入口仅对 SuperUser 或 `auth-user-read` 显示；无权限直接访问时提示权限不足。
+    - 查看用户、角色、Token hint 与最近使用；支持搜索与角色筛选。
+    - 角色编辑需要 SuperUser 或 `auth-role-manage`；SuperUser 编辑需要 SuperUser 或
+      `auth-superuser-manage`。
+    - 角色候选来自 `/api/auth/roles` 与已加载用户角色并集；页面不硬编码角色词典。
 
 ### 角色与群权限守卫
 
@@ -559,19 +559,19 @@ QQ 私聊：
 super user 自动放行。角色可通过 `PUT /api/auth/users/:id/roles` 分配（需要
 `auth-role-manage`）。
 
-| 方法     | 路径                                   | 说明                                                    |
-| -------- | -------------------------------------- | ------------------------------------------------------- |
-| `GET`    | `/api/furry-image/furries`             | 列出毛毛、别名与图片数量                                |
-| `POST`   | `/api/furry-image/furries`             | 新增毛毛；请求体 `{"name":"俊杰"}`                      |
-| `GET`    | `/api/furry-image/furries/:id`         | 毛毛详情，包含别名与图片列表                            |
-| `PATCH`  | `/api/furry-image/furries/:id`         | 重命名毛毛；请求体 `{"name":"新名称"}`                  |
-| `DELETE` | `/api/furry-image/furries/:id`         | 删除毛毛、别名、图片记录及图片文件                      |
-| `PUT`    | `/api/furry-image/furries/:id/aliases` | 绑定别名；请求体 `{"alias":"JJ"}`，已存在时移动到该毛毛 |
-| `DELETE` | `/api/furry-image/furries/:id/aliases` | 解绑别名；请求体 `{"alias":"JJ"}`                       |
-| `POST`   | `/api/furry-image/furries/:id/images`  | 上传图片；`multipart/form-data`，字段 `file`            |
-| `GET`    | `/api/furry-image/furries/:id/images`  | 列出该毛毛的图片                                        |
-| `GET`    | `/api/furry-image/images/:id/file`     | 读取图片二进制，需要同样的 Bearer Token                 |
-| `DELETE` | `/api/furry-image/images/:id`          | 删除图片记录及文件                                      |
+| 方法     | 路径                                   | 说明                                                        |
+| -------- | -------------------------------------- | ----------------------------------------------------------- |
+| `GET`    | `/api/furry-image/furries`             | 列出毛毛、别名与图片数量                                    |
+| `POST`   | `/api/furry-image/furries`             | 新增毛毛；请求体 `{"name":"俊杰"}`                          |
+| `GET`    | `/api/furry-image/furries/:id`         | 毛毛详情，包含别名与图片数量（不含图片列表）                |
+| `PATCH`  | `/api/furry-image/furries/:id`         | 重命名毛毛；请求体 `{"name":"新名称"}`                      |
+| `DELETE` | `/api/furry-image/furries/:id`         | 删除毛毛、别名、图片记录及图片文件                          |
+| `PUT`    | `/api/furry-image/furries/:id/aliases` | 绑定别名；请求体 `{"alias":"JJ"}`，已存在时移动到该毛毛     |
+| `DELETE` | `/api/furry-image/furries/:id/aliases` | 解绑别名；请求体 `{"alias":"JJ"}`                           |
+| `POST`   | `/api/furry-image/furries/:id/images`  | 上传图片；`multipart/form-data`，字段 `file`                |
+| `GET`    | `/api/furry-image/furries/:id/images`  | 分页列出图片；`page` 默认 1，`pageSize` 默认 24（上限 100） |
+| `GET`    | `/api/furry-image/images/:id/file`     | 读取图片二进制，需要同样的 Bearer Token                     |
+| `DELETE` | `/api/furry-image/images/:id`          | 删除图片记录及文件                                          |
 
 上传限制：png / jpeg / gif / webp / bmp，单张不超过 10MB。文件名由服务端生成，
 图片写入配置目录下的 `data/furimg/<furryId>/`。
@@ -589,9 +589,27 @@ super user 自动放行。角色可通过 `PUT /api/auth/users/:id/roles` 分配
 
 `url` 是相对路径，读取时仍需携带 Bearer Token。例如：
 
+图片列表按页返回，`page` 超出范围时会夹到最后一页：
+
+```json
+{
+    "images": [ ... ],
+    "page": 2,
+    "pageSize": 24,
+    "total": 87,
+    "totalPages": 4
+}
+```
+
+图片文件响应带 `Cache-Control: private, max-age=31536000, immutable`，图片 id
+不会复用。
+
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
   http://127.0.0.1:15156/api/furry-image/furries
+
+curl -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:15156/api/furry-image/furries/1/images?page=2&pageSize=24"
 
 curl -H "Authorization: Bearer $TOKEN" \
   -F "file=@./fur.png" \
@@ -658,7 +676,8 @@ Markdown，兼容手机 QQ 的图片渲染。
 角色。旧版的 `/furimg furry|alias|image` 聊天命令不再提供。
 
 Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理操作：搜索与选择
-毛毛、增删改、别名维护、图片上传/预览/删除。
+毛毛、增删改、别名维护、图片上传/预览/删除。图集按每页 24 张分页，翻页只请求
+目标页；tile 进入视口后才拉取图片，上传按钮在图集头，整块图集也接受拖放文件。
 
 ### keyword-bomb
 

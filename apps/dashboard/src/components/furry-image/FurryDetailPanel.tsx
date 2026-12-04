@@ -1,9 +1,10 @@
 /* oxlint-disable max-lines -- 上传、详情头、图集与空态共享同一组图集状态，拆分文件会增加跨文件传参 */
 import { ImagePlus, Images, Pencil, Tag, Terminal, Trash2 } from "lucide-react";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, KeyboardEvent } from "react";
 
 import { FurryImageTile } from "@/components/furry-image/FurryImageTile";
+import { FurryPagination } from "@/components/furry-image/FurryPagination";
 import { Chip, ChipList } from "@/components/ui/Chip";
 import { Gate } from "@/components/ui/Gate";
 import type { FurryDetail, FurryImageSummary } from "@/lib/furry-image-api";
@@ -26,22 +27,35 @@ type GalleryActions = {
     readonly onDeleteImage: (image: FurryImageSummary) => void;
 };
 
+export type GalleryView = {
+    readonly images: readonly FurryImageSummary[];
+    readonly page: number;
+    readonly pageSize: number;
+    readonly total: number;
+    readonly totalPages: number;
+    readonly loading: boolean;
+    readonly error: string | null;
+    readonly onPageChange: (page: number) => void;
+    readonly onRetry: () => void;
+};
+
 type FurryDetailPanelProps = {
     readonly detail: FurryDetail | null;
     readonly loading: boolean;
     readonly error: string | null;
     readonly actions: DetailActions;
     readonly gallery: GalleryActions;
+    readonly galleryView: GalleryView;
     readonly onRetry: () => void;
 };
 
-type UploadTileProps = {
+type UploadButtonProps = {
     readonly busy: boolean;
     readonly uploading: number;
     readonly onUpload: (files: FileList) => void;
 };
 
-function FurryUploadTile({ busy, uploading, onUpload }: UploadTileProps) {
+function FurryUploadButton({ busy, uploading, onUpload }: UploadButtonProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     const disabled = busy || uploading > 0;
 
@@ -60,43 +74,18 @@ function FurryUploadTile({ busy, uploading, onUpload }: UploadTileProps) {
         [onUpload]
     );
 
-    const handleDrop = useCallback(
-        (event: DragEvent<HTMLButtonElement>) => {
-            event.preventDefault();
-            if (disabled || event.dataTransfer.files.length === 0) {
-                return;
-            }
-            onUpload(event.dataTransfer.files);
-        },
-        [disabled, onUpload]
-    );
-
-    const handleDragOver = useCallback(
-        (event: DragEvent<HTMLButtonElement>) => {
-            event.preventDefault();
-        },
-        []
-    );
-
     return (
         <>
             <button
-                className="fi-upload"
+                className="btn btn--secondary fi-add-image"
                 type="button"
                 onClick={openPicker}
-                onDragOver={handleDragOver}
-                onDrop={handleDrop}
                 disabled={disabled}
-                aria-label="上传毛毛图片"
+                aria-label="添加图片"
             >
-                <span className="fi-upload__icon" aria-hidden="true">
-                    <ImagePlus size={18} strokeWidth={1.7} />
-                </span>
-                <span className="fi-upload__title">
-                    {uploading > 0 ? `正在上传 ${uploading} 张…` : "添加图片"}
-                </span>
-                <span className="fi-upload__hint mono">
-                    PNG / JPG / GIF / WEBP / BMP · ≤ 10MB
+                <ImagePlus size={13} strokeWidth={1.8} />
+                <span className="fi-add-image__label">
+                    {uploading > 0 ? `上传中 ${uploading}` : "添加图片"}
                 </span>
             </button>
             <input
@@ -257,7 +246,7 @@ function FurryDetailHeader({
             <div className="fi-detail__facts">
                 <span className="pill pill--primary">
                     <Images size={12} strokeWidth={1.8} />
-                    {detail.images.length} 张图片
+                    {detail.imageCount} 张图片
                 </span>
                 <span className="pill">{detail.aliases.length} 个别名</span>
                 <span className="fi-command">
@@ -281,14 +270,30 @@ function FurryDetailHeader({
     );
 }
 
+// oxlint-disable-next-line max-lines-per-function, max-statements -- 图集头、错误条、骨架、拖放与分页共享同一组视图状态
 function FurryGallery({
-    detail,
+    view,
     actions,
 }: {
-    readonly detail: FurryDetail;
+    readonly view: GalleryView;
     readonly actions: GalleryActions;
 }) {
+    const {
+        images,
+        page,
+        pageSize,
+        total,
+        totalPages,
+        loading,
+        error,
+        onPageChange,
+        onRetry,
+    } = view;
     const { busy, uploading, onUpload, onPreview, onDeleteImage } = actions;
+    const galleryRef = useRef<HTMLDivElement>(null);
+    const [dragging, setDragging] = useState(false);
+    const disabled = busy || uploading > 0;
+
     const handleUpload = useCallback(
         (files: FileList) => {
             onUpload(files);
@@ -307,40 +312,165 @@ function FurryGallery({
         },
         [onDeleteImage]
     );
+    const handlePageChange = useCallback(
+        (next: number) => {
+            const reduce = globalThis.matchMedia(
+                "(prefers-reduced-motion: reduce)"
+            ).matches;
+            onPageChange(next);
+            galleryRef.current?.scrollIntoView({
+                block: "start",
+                behavior: reduce ? "auto" : "smooth",
+            });
+        },
+        [onPageChange]
+    );
+    const handleRetry = useCallback(() => {
+        onRetry();
+    }, [onRetry]);
+
+    const isFileDrag = useCallback(
+        (event: DragEvent<HTMLDivElement>) =>
+            [...event.dataTransfer.types].includes("Files"),
+        []
+    );
+    const handleDragEnter = useCallback(
+        (event: DragEvent<HTMLDivElement>) => {
+            if (!isFileDrag(event)) {
+                return;
+            }
+            event.preventDefault();
+            setDragging(true);
+        },
+        [isFileDrag]
+    );
+    const handleDragOver = useCallback(
+        (event: DragEvent<HTMLDivElement>) => {
+            if (!isFileDrag(event)) {
+                return;
+            }
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+        },
+        [isFileDrag]
+    );
+    const handleDragLeave = useCallback((event: DragEvent<HTMLDivElement>) => {
+        const related = event.relatedTarget;
+        if (related instanceof Node && event.currentTarget.contains(related)) {
+            return;
+        }
+        setDragging(false);
+    }, []);
+    const handleDrop = useCallback(
+        (event: DragEvent<HTMLDivElement>) => {
+            if (!isFileDrag(event)) {
+                return;
+            }
+            event.preventDefault();
+            setDragging(false);
+            if (disabled) {
+                return;
+            }
+            const { files } = event.dataTransfer;
+            if (files.length > 0) {
+                onUpload(files);
+            }
+        },
+        [disabled, isFileDrag, onUpload]
+    );
+
+    const skeletonCount = loading
+        ? Math.max(0, Math.min(pageSize, total - (page - 1) * pageSize))
+        : 0;
 
     return (
-        <div className="fi-gallery">
+        <div
+            className={
+                dragging ? "fi-gallery fi-gallery--dragging" : "fi-gallery"
+            }
+            ref={galleryRef}
+            aria-busy={loading}
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+        >
             <div className="fi-gallery__head">
                 <div>
                     <p className="fi-eyebrow">GALLERY</p>
                     <h3 className="fi-gallery__title">图集</h3>
                 </div>
-                <span className="fi-gallery__count mono">
-                    {detail.images.length} IMAGES
-                </span>
+                <div className="fi-gallery__tools">
+                    <span className="fi-gallery__count mono">
+                        {total} IMAGES
+                    </span>
+                    <FurryUploadButton
+                        busy={busy}
+                        uploading={uploading}
+                        onUpload={handleUpload}
+                    />
+                </div>
             </div>
+
+            {error === null ? null : (
+                <div
+                    className="notice notice--danger notice--compact fi-gallery__error"
+                    role="alert"
+                >
+                    <span>{error}</span>
+                    <div className="notice__actions">
+                        <button
+                            className="text-link"
+                            type="button"
+                            onClick={handleRetry}
+                        >
+                            重新同步
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div className="fi-grid">
-                <FurryUploadTile
-                    busy={busy}
-                    uploading={uploading}
-                    onUpload={handleUpload}
-                />
-                {detail.images.map((image) => (
-                    <FurryImageTile
-                        key={image.id}
-                        image={image}
-                        busy={busy}
-                        onPreview={handlePreview}
-                        onDelete={handleDeleteImage}
-                    />
-                ))}
+                {loading
+                    ? Array.from({ length: skeletonCount }, (_, index) => (
+                          <span
+                              className="fi-skeleton-tile"
+                              key={`skeleton-${index}`}
+                              aria-hidden="true"
+                          />
+                      ))
+                    : images.map((image) => (
+                          <FurryImageTile
+                              key={image.id}
+                              image={image}
+                              busy={busy}
+                              onPreview={handlePreview}
+                              onDelete={handleDeleteImage}
+                          />
+                      ))}
             </div>
 
-            {detail.images.length === 0 ? (
+            {loading || total > 0 ? null : (
                 <p className="fi-gallery__empty-note">
-                    还没有图片。上传第一张后，/来只毛 就能抽到它。
+                    还没有图片。点右上角「添加图片」上传第一张，/来只毛
+                    就能抽到它。
                 </p>
+            )}
+
+            <FurryPagination
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                totalPages={totalPages}
+                disabled={loading}
+                onChange={handlePageChange}
+            />
+
+            {dragging ? (
+                <div className="fi-dropzone" aria-hidden="true">
+                    <ImagePlus size={22} strokeWidth={1.7} />
+                    <span>松开即可上传图片</span>
+                </div>
             ) : null}
         </div>
     );
@@ -405,6 +535,7 @@ export function FurryDetailPanel({
     error,
     actions,
     gallery,
+    galleryView,
     onRetry,
 }: FurryDetailPanelProps) {
     if (detail === null) {
@@ -437,7 +568,7 @@ export function FurryDetailPanel({
                     </div>
                 </div>
             )}
-            <FurryGallery detail={detail} actions={gallery} />
+            <FurryGallery view={galleryView} actions={gallery} />
         </section>
     );
 }

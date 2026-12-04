@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- 毛毛、别名、图片分页与随机抽取共用同一套表查询 */
 import type { Kysely } from "kysely";
 import type { Logger } from "log4js";
 
@@ -10,7 +11,12 @@ import {
     normalizeName,
 } from "./admin-input";
 import { FurryImageAdminError } from "./admin-types";
-import type { FurryDetail, FurrySummary, ReadImageResult } from "./admin-types";
+import type {
+    FurryDetail,
+    FurryImagePage,
+    FurrySummary,
+    ReadImageResult,
+} from "./admin-types";
 import { FurryImageFileStore } from "./file-store";
 import type { FurryImageStore } from "./store";
 import type { Furry, FurryImage } from "./types";
@@ -71,11 +77,41 @@ export class FurryImageAdminService {
         if (furry === undefined) {
             return undefined;
         }
-        const [aliases, images] = await Promise.all([
+        const [aliases, imageCount] = await Promise.all([
             this.#listAliases(id),
-            this.#store.listImages(id),
+            this.#store.countImages(id),
         ]);
-        return { furry, aliases, images };
+        return { furry, aliases, imageCount };
+    }
+
+    async listImagePage(
+        furryId: number,
+        page: number,
+        pageSize: number
+    ): Promise<FurryImagePage | undefined> {
+        const furry = await this.#getFurry(furryId);
+        if (furry === undefined) {
+            return undefined;
+        }
+        const total = await this.#store.countImages(furryId);
+        const totalPages = Math.ceil(total / pageSize);
+        const actualPage =
+            totalPages === 0 ? 1 : Math.min(Math.max(1, page), totalPages);
+        const images =
+            total === 0
+                ? []
+                : await this.#store.listImagePage(
+                      furryId,
+                      pageSize,
+                      (actualPage - 1) * pageSize
+                  );
+        return {
+            images,
+            page: actualPage,
+            pageSize,
+            total,
+            totalPages,
+        };
     }
 
     async createFurry(value: string): Promise<Furry> {

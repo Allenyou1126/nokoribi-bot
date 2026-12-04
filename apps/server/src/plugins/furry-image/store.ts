@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- 毛毛、别名、图片分页与随机抽取共用同一套表查询 */
 import { randomInt } from "node:crypto";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
@@ -166,6 +167,32 @@ export class FurryImageStore {
             .where("furry_id", "=", furryId)
             .orderBy("id")
             .execute();
+    }
+
+    /** 按页读取一只毛毛的图片；调用方负责计算 offset。 */
+    listImagePage(
+        furryId: number,
+        limit: number,
+        offset: number
+    ): Promise<FurryImage[]> {
+        return this.#db
+            .selectFrom("furimg_images")
+            .select(["id", "furry_id", "path"])
+            .where("furry_id", "=", furryId)
+            .orderBy("id")
+            .limit(limit)
+            .offset(offset)
+            .execute();
+    }
+
+    /** 统计一只毛毛的图片总数。 */
+    async countImages(furryId: number): Promise<number> {
+        const row = await this.#db
+            .selectFrom("furimg_images")
+            .select((expression) => expression.fn.countAll().as("count"))
+            .where("furry_id", "=", furryId)
+            .executeTakeFirst();
+        return row === undefined ? 0 : Number(row.count);
     }
 
     /** 查询一只指定毛毛或全部毛毛的随机可用图片。 */

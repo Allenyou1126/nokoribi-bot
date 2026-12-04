@@ -7,11 +7,20 @@ export type FurrySummary = {
     readonly imageCount: number;
 };
 
-/** 毛毛详情：基础信息、别名与图片元数据。 */
+/** 毛毛详情：基础信息、别名与图片数量。 */
 export type FurryDetail = {
     readonly furry: Furry;
     readonly aliases: readonly string[];
+    readonly imageCount: number;
+};
+
+/** 一页毛毛图片：当前页数据与分页信息。 */
+export type FurryImagePage = {
     readonly images: readonly FurryImage[];
+    readonly page: number;
+    readonly pageSize: number;
+    readonly total: number;
+    readonly totalPages: number;
 };
 
 /** 读取图片文件的结果。 */

@@ -239,10 +239,7 @@ function createSession(
         readonly messageType?: "group" | "private";
         readonly permissions?: string[];
         readonly memberOpenid?: string;
-        readonly replyMode?:
-            | "normal"
-            | "reject-markdown"
-            | "reject-all";
+        readonly replyMode?: "normal" | "reject-markdown" | "reject-all";
     } = {}
 ): { readonly session: FakeSession; readonly replies: unknown[] } {
     const replies: unknown[] = [];
