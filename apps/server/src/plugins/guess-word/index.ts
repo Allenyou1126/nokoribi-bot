@@ -1,5 +1,6 @@
 import { definePlugin } from "@/libs/plugin";
 
+import { registerGuessWordApi } from "./api";
 import { registerGuessWordCommands } from "./commands";
 import { GuessWordGame } from "./game";
 import { attachGuessWordListener } from "./listener";
@@ -8,7 +9,7 @@ import { GuessWordStore, registerGuessWordSchema } from "./store";
 
 export default definePlugin({
     id: "guess-word",
-    setup({ bot, cmd, db, logger }) {
+    setup({ api, bot, cmd, db, logger }) {
         registerGuessWordSchema(db.schemas);
         const store = new GuessWordStore(db.db);
         const scorer = new GuessWordScorer({ logger });
@@ -16,6 +17,7 @@ export default definePlugin({
 
         registerGuessWordCommands({ cmd, game, logger });
         attachGuessWordListener({ bot, cmd, game, logger });
+        registerGuessWordApi(api, { store });
 
         void scorer.initialize().catch(() => {
             // 失败已在 scorer 内记录；线索降级，不阻塞其他插件。
