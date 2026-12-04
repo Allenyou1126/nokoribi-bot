@@ -1,24 +1,24 @@
 <verify title="猜词机器人（guess-word）实现验证">
-    <p>基于 main <code>44b2027</code> 的工作区。常规检查：<code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code>、<code>test:auth</code>、<code>test:join-approval</code> 均通过；Dashboard 页面另在 1280/390 与浅色/深色下用浏览器核对。<ref document="guess-word-redesign" block="impl"/></p>
-    <claim id="smoke" judge="agent" from="nokoribi-bot main @ 44b2027, workspace, tsx smoke" capturedAt="2026-12-04T12:39:04Z">
+    <p>基于 main <code>2b83b60</code> 的工作区。常规检查：<code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code>、<code>test:auth</code>、<code>test:join-approval</code> 均通过；Dashboard 页面另在 1280/390 与浅色/深色下用浏览器核对。<ref document="guess-word-redesign" block="impl"/></p>
+    <claim id="smoke" judge="agent" from="nokoribi-bot main @ 2b83b60, workspace, tsx smoke" capturedAt="2026-12-04T12:50:15Z">
         <title>猜词核心 smoke 覆盖数据层、游戏、命令与监听</title>
         <result><code>guess-word smoke test passed</code></result>
         <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word</code>。覆盖词库/群/轮次/积分数据层、抽词与结算、开关/加库/移库、权限与斜杠/at 行为、线索、纯媒体与重复 message_id、榜单 Markdown 降级。</p>
         <output src="evidence/guess-word-smoke.txt"/>
     </claim>
-    <claim id="api" judge="agent" from="nokoribi-bot main @ 44b2027, workspace, tsx smoke" capturedAt="2026-12-04T12:39:04Z">
+    <claim id="api" judge="agent" from="nokoribi-bot main @ 2b83b60, workspace, tsx smoke" capturedAt="2026-12-04T12:50:15Z">
         <title>词库 API 的鉴权、CRUD、导入与冲突保护 smoke 通过</title>
         <result><code>guess-word API smoke test passed</code></result>
         <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word-api</code>。覆盖 401/403、创建/读取/更新/删除、split/merge 导入、同名覆盖、usedByGroups、使用中删除 409 与清空 400、非法输入 400。</p>
         <output src="evidence/guess-word-api.txt"/>
     </claim>
-    <claim id="model" judge="agent" from="nokoribi-bot main @ 44b2027, workspace, tsx smoke" capturedAt="2026-12-04T12:39:04Z">
+    <claim id="model" judge="agent" from="nokoribi-bot main @ 2b83b60, workspace, tsx smoke" capturedAt="2026-12-04T12:50:15Z">
         <title>真实 BGE-small 模型的对拍与长消息分块通过</title>
         <result><code>guess-word model smoke test passed</code></result>
         <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word-model</code>。覆盖 20 个样本与 Python demo 分数相差不超过 1 分，以及 914 字长消息按 510 内容 token 分块后仍落在 48.5 分档；朴素截断会错误地落到 100 分档。</p>
         <output src="evidence/guess-word-model.txt"/>
     </claim>
-    <claim id="nix" judge="agent" from="nokoribi-bot main @ 44b2027, workspace, tsx smoke" capturedAt="2026-12-04T12:39:04Z">
+    <claim id="nix" judge="agent" from="nokoribi-bot main @ 2b83b60, workspace, tsx smoke" capturedAt="2026-12-04T12:50:15Z">
         <title>Nix 包构建与 flake check 通过</title>
         <result><code>nix-build-exit:0</code> · <code>all checks passed!</code></result>
         <p>命令：<code>nix build --no-link .#nokoribi-bot</code>，然后 <code>nix flake check</code>。依赖哈希已按 <code>nix/deps.nix</code> 重新固定；包冒烟、模块求值与配置键同步检查通过。</p>
