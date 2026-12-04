@@ -11,5 +11,5 @@ fetchPnpmDeps {
   inherit (source) pname version src;
   pnpm = pnpm_12;
   fetcherVersion = 5;
-  hash = "sha256-b5DR6JM5lO4l3egDbvvUXRq7NhdedjY+aUPkYhHhcLo=";
+  hash = "sha256-LQWCSB2N0NkojdBmEr91jJmOe1mU3UKkMlbnsTSHL4g=";
 }
