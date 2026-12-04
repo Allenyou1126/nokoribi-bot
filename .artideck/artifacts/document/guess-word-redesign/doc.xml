@@ -346,8 +346,9 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <ul id="swtNXeqI">
     <li>画板至少覆盖：有词库列表、空态、新建/编辑弹窗、导入（拆分/合并预览）、删除确认、被占用 409、403、加载态、1280 桌面与 390 窄屏。</li>
     <li>画板延续现有 Cyber Ice token 与页面外壳，不新造视觉方向；批准后才进入 UI 代码。</li>
-    <li>画板 id 预计为 <code>guess-word-ui</code>；批准后把 id 补进本文与 spec 指针。</li>
+    <li>画板 id 是 <code>guess-word-ui</code>；列表布局已选「表格」，编辑词库 UX 已补三版（全页编辑器 / 弹窗双栏 / 分步向导），等用户选一版。</li>
   </ul>
+  <p id="ZT3N7u53"><ref artboard="guess-word-ui" to="QbzymoaALUZzKIxicRd3I" group="layout">已选表格列表</ref> · <ref artboard="guess-word-ui" to="QbzymoaALUZzKIxicRd3I" group="editor-ux">编辑词库 UX 第二轮</ref></p>
   <h2 id="0rvT3wq_">评分器</h2>
   <ul id="27zZufgt">
     <li>Node 移植：<code>onnxruntime-node</code> + <code>@huggingface/tokenizers</code>；使用与 Python demo 相同的 <code>Xenova/bge-small-zh-v1.5</code> 的 <code>model_int8.onnx</code>、<code>tokenizer.json</code>、<code>tokenizer_config.json</code>。</li>
