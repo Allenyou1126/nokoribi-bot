@@ -242,7 +242,7 @@ async function testTopK(store: GuessWordStore): Promise<void> {
     assert.deepEqual(await game.getTopK(group), []);
 
     const near1 = await feedback("近一", 35);
-    assert.match(near1 ?? "", /👀35\.0/u);
+    assert.match(near1 ?? "", /🧊35\.0/u);
     assert.match(near1 ?? "", /本轮相近词 Top3/u);
     assert.deepEqual(
         (await game.getTopK(group))?.map((entry) => [entry.text, entry.score]),
@@ -261,6 +261,7 @@ async function testTopK(store: GuessWordStore): Promise<void> {
     assert.equal((await game.getTopK(group))?.length, 3);
 
     const middle = await feedback("中一", 45);
+    assert.match(middle ?? "", /🧊45\.0/u);
     assert.match(middle ?? "", /本轮相近词 Top3/u);
     assert.deepEqual(
         (await game.getTopK(group))?.map((entry) => entry.score),
@@ -293,7 +294,7 @@ async function testTopK(store: GuessWordStore): Promise<void> {
     assert.deepEqual(await game.getTopK(minGroup), []);
     scores.set("二十", 20);
     const minHint = await game.feedback(minGroup, minRound.id, "二十");
-    assert.match(minHint ?? "", /👀20\.0/u);
+    assert.match(minHint ?? "", /🧊20\.0/u);
     assert.match(minHint ?? "", /本轮相近词 Top3/u);
 
     const custom = new GuessWordGame({
@@ -317,7 +318,7 @@ async function testTopK(store: GuessWordStore): Promise<void> {
     assert.ok(customRound !== undefined);
     scores.set("十五", 15);
     const low = await custom.feedback(customGroup, customRound.id, "十五");
-    assert.match(low ?? "", /👀15\.0/u);
+    assert.match(low ?? "", /🧊15\.0/u);
     scores.set("七十五", 75);
     const idea = await custom.feedback(customGroup, customRound.id, "七十五");
     assert.match(idea ?? "", /💡75\.0/u);

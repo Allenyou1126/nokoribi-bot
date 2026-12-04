@@ -36,6 +36,14 @@ export function formatScoreHint(
     return `${emoji}${score.toFixed(1)}分${emoji}（答案是${wordLength}个字）`;
 }
 
+/** 低于 hintScore 但进入 TopK 时的提示；固定 🧊，表示“相对接近但未达提示线”。 */
+export function formatColdScoreHint(
+    score: number,
+    wordLength: number
+): string {
+    return `🧊${score.toFixed(1)}分🧊（答案是${wordLength}个字）`;
+}
+
 /** 普通消息的提示；低于 hintScore 返回 null。 */
 export function feedbackFor(
     score: number,

@@ -8,7 +8,7 @@ import type { GuessWordStore } from "./store";
 import {
     DEFAULT_GUESS_WORD_THRESHOLDS,
     feedbackFor,
-    formatScoreHint,
+    formatColdScoreHint,
 } from "./thresholds";
 import type { GuessWordThresholds } from "./thresholds";
 import {
@@ -437,10 +437,9 @@ export class GuessWordGame {
             this.#thresholds
         );
         if (updated.entered) {
-            feedback ??= formatScoreHint(
+            feedback ??= formatColdScoreHint(
                 score,
-                [...current.word].length,
-                this.#thresholds
+                [...current.word].length
             );
             feedback = `${feedback}\n${formatTopK(updated.entries, this.#topK)}`;
         }
