@@ -9,6 +9,7 @@ import { param } from "@/libs/command";
 import type { GuessWordGame } from "./game";
 import * as messages from "./messages";
 import { isGroupManager } from "./roles";
+import { formatTopK } from "./topk";
 import type { GuessWordBankListItem } from "./types";
 
 export type GuessWordCommandDependencies = {
@@ -165,7 +166,9 @@ async function handleGuessWordCommand(
         return;
     }
 
-    const { action, rest } = parseInput(input);
+    const parsed = parseInput(input);
+    const action = parsed.action.toLocaleLowerCase();
+    const { rest } = parsed;
     if (action === "开启" || action === "关闭" || action === "跳过") {
         const handled = await handleAdminAction(session, action, rest, game);
         if (handled) {
@@ -182,6 +185,20 @@ async function handleGuessWordCommand(
             await messages.replyQuoted(session, 
                 messages.bankListText(banks, group?.enabled === 1)
             );
+            return;
+        }
+        case "topk": {
+            const group = await game.getGroup(session.group_id);
+            if (group === undefined || group.enabled !== 1) {
+                await messages.replyQuoted(session, messages.NOT_ENABLED);
+                return;
+            }
+            const entries = await game.getTopK(session.group_id);
+            if (entries === undefined) {
+                await messages.replyQuoted(session, messages.NO_ROUND);
+                return;
+            }
+            await messages.replyQuoted(session, formatTopK(entries, game.topK));
             return;
         }
         case "日榜":

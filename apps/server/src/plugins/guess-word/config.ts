@@ -1,0 +1,59 @@
+import { z } from "zod";
+
+import {
+    DEFAULT_GUESS_WORD_THRESHOLDS,
+} from "./thresholds";
+import type { GuessWordThresholds } from "./thresholds";
+import { DEFAULT_TOP_K } from "./topk";
+
+export type GuessWordSettings = GuessWordThresholds & {
+    readonly topK: number;
+};
+
+export const DEFAULT_GUESS_WORD_CONFIG: GuessWordSettings = {
+    ...DEFAULT_GUESS_WORD_THRESHOLDS,
+    topK: DEFAULT_TOP_K,
+};
+
+const score = z.coerce.number().int().min(0).max(100);
+
+export const GuessWordConfigSchema = z
+    .object({
+        /** 每轮保留的相近词条数。 */
+        topK: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(50)
+            .describe("Number of similar messages kept per round.")
+            .default(DEFAULT_TOP_K),
+        /** 进入每轮 TopK 的最低分数。 */
+        minTopScore: score
+            .describe("Minimum score to enter the per-round TopK.")
+            .default(DEFAULT_GUESS_WORD_THRESHOLDS.minTopScore),
+        /** 普通消息获得提示的最低分数（👀 档下界）。 */
+        hintScore: score
+            .describe("Minimum score for a normal-chat hint.")
+            .default(DEFAULT_GUESS_WORD_THRESHOLDS.hintScore),
+        /** 💡 档下界；低于它但进入 TopK 的消息也会提示。 */
+        ideaScore: score
+            .describe("Lower bound of the idea tier.")
+            .default(DEFAULT_GUESS_WORD_THRESHOLDS.ideaScore),
+        /** 🔥 档下界。 */
+        fireScore: score
+            .describe("Lower bound of the fire tier.")
+            .default(DEFAULT_GUESS_WORD_THRESHOLDS.fireScore),
+    })
+    .strict()
+    .refine(
+        (value) =>
+            value.minTopScore <= value.hintScore &&
+            value.hintScore <= value.ideaScore &&
+            value.ideaScore <= value.fireScore,
+        "Thresholds must satisfy minTopScore <= hintScore <= ideaScore <= fireScore."
+    )
+    .default(DEFAULT_GUESS_WORD_CONFIG);
+
+export function parseGuessWordConfig(raw?: unknown): GuessWordSettings {
+    return GuessWordConfigSchema.parse(raw);
+}

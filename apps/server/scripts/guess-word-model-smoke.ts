@@ -33,13 +33,13 @@ const SAMPLES = [
 const LONG_TEXT = `今天晚上群里有活动，大家记得来参加。${"猫娘表情包又更新了，群友都在发。".repeat(56)}`;
 
 function tier(score: number): "none" | "eye" | "idea" | "fire" {
-    if (score < 40) {
+    if (score < 50) {
         return "none";
     }
-    if (score < 50) {
+    if (score < 60) {
         return "eye";
     }
-    if (score < 60) {
+    if (score < 70) {
         return "idea";
     }
     return "fire";
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
         );
         assert.equal(tier(score), tier(sample.score));
         const feedback = await round.feedback(sample.text);
-        if (sample.score < 40) {
+        if (sample.score < 50) {
             assert.equal(feedback, null);
         } else {
             assert.ok(feedback?.includes(`（答案是${[...sample.word].length}个字）`));
@@ -90,7 +90,10 @@ async function main(): Promise<void> {
         longScore >= 45 && longScore <= 52,
         `914-char message should use overflow chunks, got ${longScore}`
     );
-    assert.equal(tier(longScore), "eye");
+    assert.ok(
+        tier(longScore) === "none" || tier(longScore) === "eye",
+        `long message tier should be none or eye, got ${tier(longScore)}`
+    );
 
     let maxGap = 0;
     let lastTick = performance.now();

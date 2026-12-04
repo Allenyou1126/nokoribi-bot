@@ -11,6 +11,10 @@ import type {
     ScorerWorkerRequest,
     ScorerWorkerResponse,
 } from "./scorer-protocol";
+import {
+    DEFAULT_GUESS_WORD_THRESHOLDS,
+    feedbackFor,
+} from "./thresholds";
 
 const MODEL_DIR_NAME = "bge-small-zh-v1.5";
 
@@ -33,24 +37,6 @@ function resolveDefaultModelDir(): string {
         return fromEnv;
     }
     return path.join(getConfigDir(), "data", "models", MODEL_DIR_NAME);
-}
-
-function feedbackFor(score: number, wordLength: number): string | null {
-    if (score < 50) {
-        return null;
-    }
-    const emoji = emojiFor(score);
-    return `${emoji}${score.toFixed(1)}分${emoji}（答案是${wordLength}个字）`;
-}
-
-function emojiFor(score: number): string {
-    if (score < 60) {
-        return "👀";
-    }
-    if (score < 70) {
-        return "💡";
-    }
-    return "🔥";
 }
 
 function createWorkerUrl(): URL {
@@ -85,7 +71,11 @@ export class GuessWordRound {
 
     async feedback(text: string): Promise<string | null> {
         const score = await this.score(text);
-        return feedbackFor(score, this.wordLength);
+        return feedbackFor(
+            score,
+            this.wordLength,
+            DEFAULT_GUESS_WORD_THRESHOLDS
+        );
     }
 }
 
@@ -340,5 +330,5 @@ export function guessWordFeedback(
     score: number,
     wordLength: number
 ): string | null {
-    return feedbackFor(score, wordLength);
+    return feedbackFor(score, wordLength, DEFAULT_GUESS_WORD_THRESHOLDS);
 }

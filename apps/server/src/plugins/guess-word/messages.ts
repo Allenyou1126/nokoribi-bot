@@ -27,7 +27,7 @@ export const EMPTY_LEADERBOARD = "今天还没人猜中。";
 export const EMPTY_TOTAL_LEADERBOARD = "还没有人猜中过。";
 
 const USAGE =
-    "用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 日榜 · /猜词 总榜";
+    "用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 topk · /猜词 日榜 · /猜词 总榜";
 
 const PARTICIPATION_HINT =
     "参与方式：直接发词，或 @机器人 /提交猜词 候选词；普通聊天越接近，提示分越高。";

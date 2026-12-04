@@ -19,6 +19,7 @@ import {
     GuessWordNotFoundError,
     GuessWordValidationError,
 } from "../src/plugins/guess-word/errors";
+import { DEFAULT_GUESS_WORD_CONFIG, parseGuessWordConfig } from "../src/plugins/guess-word/config";
 import { GuessWordGame } from "../src/plugins/guess-word/game";
 import type { GuessWordScorerLike } from "../src/plugins/guess-word/game";
 import { attachGuessWordListener } from "../src/plugins/guess-word/listener";
@@ -57,7 +58,7 @@ const stubScorer: GuessWordScorerLike = {
                 Promise.resolve(
                     text.trim() === ""
                         ? null
-                        : `💡50.0分💡（答案是${wordLength}个字）`
+                        : `👀50.0分👀（答案是${wordLength}个字）`
                 ),
         });
     },
@@ -103,10 +104,17 @@ async function testGame(store: GuessWordStore): Promise<void> {
     assert.equal(group?.enabled, 1);
     const round1 = await game.getCurrentRound(GAME_GROUP_ID);
     assert.ok(round1 !== undefined, "adding a bank should start a round");
-    assert.equal(
-        await game.feedback(GAME_GROUP_ID, round1.id, "随便说点什么"),
-        `💡50.0分💡（答案是${[...round1.word].length}个字）`
+    const topKHint = await game.feedback(
+        GAME_GROUP_ID,
+        round1.id,
+        "随便说点什么"
     );
+    assert.ok(
+        topKHint?.startsWith(
+            `👀50.0分👀（答案是${[...round1.word].length}个字）`
+        )
+    );
+    assert.match(topKHint, /本轮相近词 Top10/u);
 
     const addedB = await game.addBank(GAME_GROUP_ID, bankB.id);
     assert.equal(addedB.status, "enabled");
@@ -200,6 +208,148 @@ async function testGame(store: GuessWordStore): Promise<void> {
     assert.equal(disabled.wasEnabled, true);
     assert.equal(await game.getCurrentRound(GAME_GROUP_ID), undefined);
     assert.equal((await game.getLeaderboard(GAME_GROUP_ID, "total")).length, 2);
+}
+
+async function testTopK(store: GuessWordStore): Promise<void> {
+    const scores = new Map<string, number>();
+    const scorer: GuessWordScorerLike = {
+        newRound(word) {
+            return Promise.resolve({
+                word,
+                wordLength: [...word].length,
+                score: (text: string) =>
+                    Promise.resolve(scores.get(text.trim()) ?? 0),
+                feedback: () => Promise.resolve(null),
+            });
+        },
+    };
+    const game = new GuessWordGame({ store, scorer, topK: 3 });
+    const group = "topk-group";
+    const bank = await store.createBank({
+        name: "TopK 词库",
+        words: ["苹果"],
+    });
+    await game.addBank(group, bank.id);
+    const round = await game.getCurrentRound(group);
+    assert.ok(round !== undefined);
+
+    const feedback = (text: string, scoreValue: number): Promise<string | null> => {
+        scores.set(text.trim(), scoreValue);
+        return game.feedback(group, round.id, text);
+    };
+
+    assert.equal(await feedback("太远", 10), null);
+    assert.deepEqual(await game.getTopK(group), []);
+
+    const near1 = await feedback("近一", 35);
+    assert.match(near1 ?? "", /👀35\.0/u);
+    assert.match(near1 ?? "", /本轮相近词 Top3/u);
+    assert.deepEqual(
+        (await game.getTopK(group))?.map((entry) => [entry.text, entry.score]),
+        [["近一", 35]]
+    );
+
+    await feedback("近二", 25);
+    await feedback("近三", 22);
+    assert.equal((await game.getTopK(group))?.length, 3);
+
+    const duplicate = await feedback("近一 ", 45);
+    assert.equal(duplicate, null);
+    assert.equal((await game.getTopK(group))?.length, 3);
+
+    assert.equal(await feedback("不进", 21), null);
+    assert.equal((await game.getTopK(group))?.length, 3);
+
+    const middle = await feedback("中一", 45);
+    assert.match(middle ?? "", /本轮相近词 Top3/u);
+    assert.deepEqual(
+        (await game.getTopK(group))?.map((entry) => entry.score),
+        [45, 35, 25]
+    );
+
+    await feedback("高1", 80);
+    await feedback("高2", 70);
+    await feedback("高3", 60);
+    const notEnteredHint = await feedback("中二", 45);
+    assert.equal(notEnteredHint, null);
+    assert.equal(await feedback("低", 35), null);
+    const entered = await feedback("入", 65);
+    assert.match(entered ?? "", /💡65\.0/u);
+    assert.match(entered ?? "", /本轮相近词 Top3/u);
+
+    await game.skip(group);
+    assert.deepEqual(await game.getTopK(group), []);
+
+    const minGroup = "topk-min-group";
+    const minBank = await store.createBank({
+        name: "TopK 最小分",
+        words: ["苹果"],
+    });
+    await game.addBank(minGroup, minBank.id);
+    const minRound = await game.getCurrentRound(minGroup);
+    assert.ok(minRound !== undefined);
+    scores.set("十九", 19);
+    assert.equal(await game.feedback(minGroup, minRound.id, "十九"), null);
+    assert.deepEqual(await game.getTopK(minGroup), []);
+    scores.set("二十", 20);
+    const minHint = await game.feedback(minGroup, minRound.id, "二十");
+    assert.match(minHint ?? "", /👀20\.0/u);
+    assert.match(minHint ?? "", /本轮相近词 Top3/u);
+
+    const custom = new GuessWordGame({
+        store,
+        scorer,
+        topK: 3,
+        thresholds: {
+            minTopScore: 10,
+            hintScore: 30,
+            ideaScore: 70,
+            fireScore: 80,
+        },
+    });
+    const customGroup = "topk-custom-group";
+    const customBank = await store.createBank({
+        name: "TopK 自定义阈值",
+        words: ["苹果"],
+    });
+    await custom.addBank(customGroup, customBank.id);
+    const customRound = await custom.getCurrentRound(customGroup);
+    assert.ok(customRound !== undefined);
+    scores.set("十五", 15);
+    const low = await custom.feedback(customGroup, customRound.id, "十五");
+    assert.match(low ?? "", /👀15\.0/u);
+    scores.set("七十五", 75);
+    const idea = await custom.feedback(customGroup, customRound.id, "七十五");
+    assert.match(idea ?? "", /💡75\.0/u);
+    scores.set("八十五", 85);
+    const fire = await custom.feedback(customGroup, customRound.id, "八十五");
+    assert.match(fire ?? "", /🔥85\.0/u);
+
+    assert.deepEqual(parseGuessWordConfig(), DEFAULT_GUESS_WORD_CONFIG);
+    assert.deepEqual(
+        parseGuessWordConfig({
+            topK: 3,
+            minTopScore: 10,
+            hintScore: 20,
+            ideaScore: 30,
+            fireScore: 40,
+        }),
+        {
+            topK: 3,
+            minTopScore: 10,
+            hintScore: 20,
+            ideaScore: 30,
+            fireScore: 40,
+        }
+    );
+    assert.throws(() =>
+        parseGuessWordConfig({
+            topK: 3,
+            minTopScore: 50,
+            hintScore: 40,
+        })
+    );
+    assert.throws(() => parseGuessWordConfig({ topK: 0 }));
 }
 
 const COMMAND_GROUP_ID = "command-group-openid";
@@ -309,6 +459,10 @@ async function testCommands(
 
     const roundBeforeSkip = await game.getCurrentRound(COMMAND_GROUP_ID);
     assert.ok(roundBeforeSkip !== undefined);
+    await game.feedback(COMMAND_GROUP_ID, roundBeforeSkip.id, "随便聊聊");
+    await cmd.dispatch("猜词 topk", member.session);
+    assert.match(replyText(member.replies.at(-1)), /Top10/u);
+    assert.match(replyText(member.replies.at(-1)), /50\.0/u);
     await cmd.dispatch("猜词 跳过", member.session);
     assert.match(replyText(member.replies.at(-1)), /只有群主或管理员/u);
     await cmd.dispatch("猜词 跳过", manager.session);
@@ -319,6 +473,8 @@ async function testCommands(
     const roundAfterSkip = await game.getCurrentRound(COMMAND_GROUP_ID);
     assert.ok(roundAfterSkip !== undefined);
     assert.notEqual(roundAfterSkip.id, roundBeforeSkip.id);
+    await cmd.dispatch("猜词 topk", member.session);
+    assert.match(replyText(member.replies.at(-1)), /还没有/u);
 
     await cmd.dispatch("猜词分数", member.session);
     assert.equal(replyText(member.replies.at(-1)), "你今天 0 分，累计 0 分。");
@@ -462,7 +618,7 @@ async function testListener(
 
     const hintEvent = createFakeGroupEvent("随便说点什么");
     await handler(hintEvent);
-    assert.match(replyText(hintEvent.replies.at(-1)), /💡50.0分/u);
+    assert.match(replyText(hintEvent.replies.at(-1)), /👀50.0分/u);
     const quotedHint = hintEvent.replies.at(-1);
     assert.ok(Array.isArray(quotedHint));
     const quotedHintElement = quotedHint[0] as {
@@ -592,6 +748,7 @@ async function main(): Promise<void> {
     await assert.rejects(() => store.getBank(bank.id), GuessWordNotFoundError);
 
     await testGame(store);
+    await testTopK(store);
 
     const commandRegistry = await testCommands(store);
     await testListener(store, commandRegistry);

@@ -14,5 +14,13 @@
     "auth": {
         "tokenTtlDays": 90
     },
-    "plugins": {}
+    "plugins": {
+        "guess-word": {
+            "topK": 10,
+            "minTopScore": 20,
+            "hintScore": 50,
+            "ideaScore": 60,
+            "fireScore": 70
+        }
+    }
 }

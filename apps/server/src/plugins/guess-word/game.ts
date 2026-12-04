@@ -5,6 +5,18 @@ import { randomInt as cryptoRandomInt, randomUUID } from "node:crypto";
 import type { Logger } from "log4js";
 
 import type { GuessWordStore } from "./store";
+import {
+    DEFAULT_GUESS_WORD_THRESHOLDS,
+    feedbackFor,
+    formatScoreHint,
+} from "./thresholds";
+import type { GuessWordThresholds } from "./thresholds";
+import {
+    DEFAULT_TOP_K,
+    formatTopK,
+    insertTopK,
+} from "./topk";
+import type { GuessWordTopKEntry } from "./topk";
 import { GUESS_WORD_LIMITS } from "./types";
 import type {
     GuessWordGroupRow,
@@ -44,6 +56,8 @@ export type GuessWordGameOptions = {
     readonly logger?: Logger;
     readonly now?: () => Date;
     readonly randomInt?: (maxExclusive: number) => number;
+    readonly thresholds?: GuessWordThresholds;
+    readonly topK?: number;
 };
 
 export type AddBankResult =
@@ -107,7 +121,13 @@ export class GuessWordGame {
     readonly #logger: Logger | undefined;
     readonly #now: () => Date;
     readonly #randomInt: (maxExclusive: number) => number;
+    readonly #thresholds: GuessWordThresholds;
+    readonly #topK: number;
     readonly #queues = new Map<string, Promise<unknown>>();
+    readonly #topKEntries = new Map<
+        string,
+        readonly GuessWordTopKEntry[]
+    >();
     readonly #scorerRounds = new Map<
         string,
         Promise<GuessWordRoundLike>
@@ -118,6 +138,9 @@ export class GuessWordGame {
         this.#scorer = options.scorer;
         this.#logger = options.logger;
         this.#now = options.now ?? (() => new Date());
+        this.#thresholds =
+            options.thresholds ?? DEFAULT_GUESS_WORD_THRESHOLDS;
+        this.#topK = options.topK ?? DEFAULT_TOP_K;
         this.#randomInt =
             options.randomInt ??
             ((maxExclusive) => cryptoRandomInt(0, maxExclusive));
@@ -127,8 +150,22 @@ export class GuessWordGame {
         return this.#store.getGroup(groupId);
     }
 
+    get topK(): number {
+        return this.#topK;
+    }
+
     getCurrentRound(groupId: string): Promise<GuessWordRoundRow | undefined> {
         return this.#store.getCurrentRound(groupId);
+    }
+
+    async getTopK(
+        groupId: string
+    ): Promise<readonly GuessWordTopKEntry[] | undefined> {
+        const round = await this.#store.getCurrentRound(groupId);
+        if (round === undefined) {
+            return undefined;
+        }
+        return this.#topKEntries.get(round.id) ?? [];
     }
 
     ensureRound(groupId: string): Promise<GuessWordRoundRow | undefined> {
@@ -338,6 +375,7 @@ export class GuessWordGame {
                 return { status: "stale" };
             }
             this.#scorerRounds.delete(round.id);
+            this.#topKEntries.delete(round.id);
             return {
                 status: "correct",
                 word: round.word,
@@ -365,10 +403,10 @@ export class GuessWordGame {
             roundPromise = this.#scorer.newRound(current.word);
             this.#scorerRounds.set(roundId, roundPromise);
         }
-        let feedback: string | null;
+        let score: number;
         try {
             const round = await roundPromise;
-            feedback = await round.feedback(text);
+            score = await round.score(text);
         } catch (error) {
             this.#logger?.warn(
                 "Guess word feedback failed.",
@@ -379,7 +417,34 @@ export class GuessWordGame {
         }
 
         const after = await this.#store.getCurrentRound(groupId);
-        return after?.id === roundId ? feedback : null;
+        if (after?.id !== roundId) {
+            return null;
+        }
+
+        const updated = insertTopK({
+            entries: this.#topKEntries.get(roundId) ?? [],
+            text,
+            score,
+            minScore: this.#thresholds.minTopScore,
+            k: this.#topK,
+        });
+        if (updated.entered) {
+            this.#topKEntries.set(roundId, updated.entries);
+        }
+        let feedback = feedbackFor(
+            score,
+            [...current.word].length,
+            this.#thresholds
+        );
+        if (updated.entered) {
+            feedback ??= formatScoreHint(
+                score,
+                [...current.word].length,
+                this.#thresholds
+            );
+            feedback = `${feedback}\n${formatTopK(updated.entries, this.#topK)}`;
+        }
+        return feedback;
     }
 
     getLeaderboard(
@@ -422,6 +487,7 @@ export class GuessWordGame {
         const current = await this.#store.getCurrentRound(groupId);
         if (current !== undefined) {
             this.#scorerRounds.delete(current.id);
+            this.#topKEntries.delete(current.id);
         }
         await this.#store.deleteCurrentRound(groupId);
     }

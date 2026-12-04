@@ -1,7 +1,9 @@
+import { getConfig } from "@/libs/config";
 import { definePlugin } from "@/libs/plugin";
 
 import { registerGuessWordApi } from "./api";
 import { registerGuessWordCommands } from "./commands";
+import { parseGuessWordConfig } from "./config";
 import { GuessWordGame } from "./game";
 import { attachGuessWordListener } from "./listener";
 import { GuessWordScorer } from "./scorer";
@@ -10,10 +12,19 @@ import { GuessWordStore, registerGuessWordSchema } from "./store";
 export default definePlugin({
     id: "guess-word",
     setup({ api, bot, cmd, db, logger }) {
+        const settings = parseGuessWordConfig(
+            getConfig().plugins["guess-word"]
+        );
         registerGuessWordSchema(db.schemas);
         const store = new GuessWordStore(db.db);
         const scorer = new GuessWordScorer({ logger });
-        const game = new GuessWordGame({ store, scorer, logger });
+        const game = new GuessWordGame({
+            store,
+            scorer,
+            logger,
+            thresholds: settings,
+            topK: settings.topK,
+        });
 
         registerGuessWordCommands({ cmd, game, logger });
         attachGuessWordListener({ bot, cmd, game, logger });

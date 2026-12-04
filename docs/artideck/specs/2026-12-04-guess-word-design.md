@@ -10,7 +10,7 @@
 
 UI 门禁：画板已选定表格列表 + 弹窗双栏编辑器；Dashboard 按这两个 board 实现。
 
-实现设计覆盖：玩法与三档线索、默认关闭与多词库并集、`/猜词` 开启/关闭/跳过/加库/移库、每轮参与提示与引用回复、`guess-word` 角色与词库后台、数据表、Node 评分器与模型下载、per-group mutation 队列、结算幂等、Markdown 榜单、旧 keyword-bomb 清理、Nix 依赖与验证步骤。
+实现设计覆盖：玩法与三档线索、默认关闭与多词库并集、`/猜词` 开启/关闭/跳过/加库/移库/topk、每轮 TopK 与参与提示、引用回复、`plugins.guess-word` 阈值配置、`guess-word` 角色与词库后台、数据表、Node 评分器与模型下载、per-group mutation 队列、结算幂等、Markdown 榜单、旧 keyword-bomb 清理、Nix 依赖与验证步骤。
 
 ## 实现结论
 

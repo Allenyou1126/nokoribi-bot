@@ -12,7 +12,7 @@
   <ul id="nMuxHejQ">
     <li>每个群默认关闭；群主/管理员可用 <code>/猜词</code> 开启、关闭、加入/移出词库。</li>
     <li>一个群可同时加入多个词库，抽词池是这些库的并集；分数按群累计，不按库拆。</li>
-    <li>普通聊天按 BGE-small 整句相似度给 40/50/60 三档线索；直接发词或 <code>@机器人 /提交猜词 候选词</code> 算猜中。</li>
+    <li>普通聊天按 BGE-small 整句相似度给 50/60/70 三档线索；直接发词或 <code>@机器人 /提交猜词 候选词</code> 算猜中。</li>
     <li>首个猜中者 +1 分，立即换下一轮；日榜/总榜按群隔离，日榜按北京时间。</li>
     <li>Dashboard 提供全局词库的新建、编辑、导入、删除；支持导入现有的 <code>word-bank.json</code>。</li>
     <li>重启后静默恢复每群开关、已加入词库、当前轮和积分。</li>
@@ -22,7 +22,7 @@
   <ul id="HGwOE6NI">
     <li>不做每群配置页；群级状态只通过群命令维护。</li>
     <li>不做后台榜单页；榜单只在群里查。</li>
-    <li>不做难度分级、每库自定义分数线；首版统一 40/50/60。</li>
+    <li>不做难度分级、每库自定义分数线；全局插件配置可覆盖，默认 50/60/70，TopK 与最低入榜分数也可配置。</li>
     <li>不做多语言词库、词性标注、同义词扩展。</li>
     <li>不迁移旧 keyword-bomb 数据到新玩法。</li>
     <li>不做真实 QQ 端到端自动化测试。</li>
@@ -38,7 +38,7 @@
   </ul>
   <h2 id="w2mlpS17">已定决策</h2>
   <ul id="f6Gzharg">
-    <li><b>玩法（你的设计稿）：</b>隐藏词、整句相似度、40/50/60 三档、直接发词或 /提交猜词、首个猜中 +1 并换词、@猜词分数/猜词字数/提交猜词、每群独立、北京时间日榜、重启恢复、跳过机器人/图片/表情。</li>
+    <li><b>玩法（你的设计稿）：</b>隐藏词、整句相似度、50/60/70 三档、直接发词或 /提交猜词、首个猜中 +1 并换词、@猜词分数/猜词字数/提交猜词、每群独立、北京时间日榜、重启恢复、跳过机器人/图片/表情。</li>
     <li><b>生效范围（你）：</b>默认对群关闭，群主/管理员打开后才玩。</li>
     <li><b>多词库（你）：</b>全局可建多个词库；一个群可同时开关多个；抽词取并集；分数按群累计。</li>
     <li><b>群命令（你）：</b><code>/猜词 开启</code>、<code>/猜词 关闭</code>、<code>/猜词 跳过</code>、<code>/猜词 词库</code>；逐库加入/移出 + 游戏总开关，关闭保留词库集合。</li>
@@ -58,7 +58,7 @@
   <h3 id="G76uiYrH">一轮怎么玩</h3>
   <ol id="xc-wvRLH">
     <li>群主/管理员用 <code>/猜词 开启 词库名</code> 加入至少一个词库并开启游戏；机器人从已加入词库的并集里随机选一个隐藏词，回复开启/加库等触发消息，并带参与方式提示；不主动刷屏。</li>
-    <li>群友照常聊天。每条普通消息与隐藏词做整句相似度；低于 40 不回；40–49.9 回复 <code>👀40.0分👀（答案是3个字）</code>；50–59.9 用 💡；60+ 用 🔥。回复原消息，一条消息最多一个提示。</li>
+    <li>群友照常聊天。每条普通消息与隐藏词做整句相似度；标准提示只在 ≥<code>hintScore</code>（默认 50）时给：50–59.9 用 👀、60–69.9 用 💡、70+ 用 🔥，格式带分数与字数。低于 50 的消息如果进入本轮 TopK（最低入榜分默认 20），也给提示并附新的 TopK；否则静默。回复原消息，一条消息最多一个提示。</li>
     <li>消息 trim 后完全等于隐藏词，或 <code>@机器人 /提交猜词 候选词</code>，算猜中；第一个猜中的人 +1 分，立即换下一轮。</li>
     <li>猜中回复总是公布本轮答案与新轮字数：<code>猜对了，+1 分！本轮答案是「苹果」，下一轮答案是 2 个字。</code></li>
     <li>显式 @ 猜错回复「没猜中，再试试。」；普通消息猜错不额外回复，只按分数给线索或静默。</li>
@@ -179,6 +179,17 @@
     </tr>
     <tr>
       <td>
+        <p><code>/猜词 topk</code></p>
+      </td>
+      <td>
+        <p>所有群友</p>
+      </td>
+      <td>
+        <p>本轮相近词 TopK（默认 10），按分数降序、去重；空榜提示。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
         <p><code>@机器人 猜词分数</code></p>
       </td>
       <td>
@@ -215,6 +226,9 @@
   <p id="VndMPgAA"><b>权限：</b>群主/管理员判断复用 <code>sender.permissions</code> 里的 <code>owner</code>/<code>admin</code>；非群聊回复「该命令只能在群聊中使用。」</p>
   <h3 id="quote-contract">每轮公告与引用</h3>
   <p id="cCNVXPEd">开启、加库、移库、胜利、跳过以及没有当前轮时的懒启动，都是新轮公告，必须包含参与方式提示。所有由群消息触发的回复（线索、猜错、胜利、跳过、查询、榜单）在发送时都用事件的 <code>message_id</code> 与 <code>msg_idx</code> 生成 QQ 引用回复；没有 <code>msg_idx</code> 的旧事件退化为普通回复。机器人主动发起的公告如果来自某条触发消息，也引用该消息。</p>
+  <h3 id="topk-config">TopK 与插件配置</h3>
+  <p id="mO2-lEBh">每轮维护最多 K 条相近消息（默认 10），入榜最低分默认 20；同一消息按 NFKC、空白折叠和大小写归一后去重，只保留一条。低于 <code>hintScore</code> 但入榜的消息给“分数 + 新 TopK”提示；未入榜且低于 <code>hintScore</code> 的消息静默。TopK 仅在内存中按当前轮维护，换轮/跳过/换库/关闭清空；重启后当前轮恢复但 TopK 清空。</p>
+  <p id="jI_Ez32E">配置位于 <code>nokoribi.config.json</code> 的 <code>plugins.guess-word</code>：<code>topK</code>（1–50，默认 10）、<code>minTopScore</code>（默认 20）、<code>hintScore</code> / <code>ideaScore</code> / <code>fireScore</code>（默认 50/60/70），并要求 <code>minTopScore ≤ hintScore ≤ ideaScore ≤ fireScore</code>。非法配置拒绝启动插件。</p>
   <h3 id="3821UftY">固定文案</h3>
   <ul id="Slr9BiMy">
     <li>提示：<code>{emoji}{score.toFixed(1)}分{emoji}（答案是{length}个字）</code>，emoji 按分数档：👀 / 💡 / 🔥。</li>
@@ -230,10 +244,11 @@
     <li>词库不存在：<code>没有找到词库「{名称}」。发 /猜词 词库 查看可用词库。</code></li>
     <li>空词库：<code>词库「{名称}」是空的，不能开启。</code></li>
     <li>集合为空时开启：<code>本群还没有加入词库。用 /猜词 开启 词库名 先加入一个。</code></li>
-    <li>用法：<code>用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 日榜 · /猜词 总榜</code></li>
+    <li>用法：<code>用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 topk · /猜词 日榜 · /猜词 总榜</code></li>
     <li>分数：<code>你今天 {today} 分，累计 {total} 分。</code></li>
     <li>日榜空：<code>今天还没人猜中。</code>；总榜空：<code>还没有人猜中过。</code></li>
     <li>字数：<code>本轮词语有 {N} 个字。</code>；未开启/无当前轮：<code>本群现在没有正在进行的猜词。</code></li>
+    <li>TopK 查询：<code>本轮相近词 Top{K}：\n1. 分数 · 原文…</code>；空榜：<code>本轮还没有相近词记录。</code></li>
     <li>猜空参数：<code>用法：@机器人 /提交猜词 你猜的词</code>。</li>
   </ul>
   <h2 id="GRTqJ1iv">数据模型</h2>
@@ -372,7 +387,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
     <li>模型目录：<code>path.join(getConfigDir(), &quot;data/models/bge-small-zh-v1.5&quot;)</code>；可用 <code>GUESS_WORD_MODEL_DIR</code> 覆盖。首次缺失时从 HuggingFace 下载；<b>不做 SHA-256</b>，下载到临时文件后 rename；失败记录 error 并让线索不可用，猜中/查询仍可用。</li>
     <li>加载：tokenizer + InferenceSession（CPU、intraOpNumThreads 2）；插件 setup 启动后台初始化，不阻塞 Bot 启动。</li>
     <li>Embed：<code>encode(text, { return_token_type_ids: true })</code>；按 510 个内容 token 分块、补 CLS/SEP；每块取 <code>last_hidden_state[0,0]</code>，按内容 token 数加权平均，L2 归一化。这复刻 Python 的 overflow 行为；已验证 914 字样例同为 48.5 分。</li>
-    <li>分数：<code>clip(dot, -1, 1) * 100</code>，四舍五入到 1 位小数；40/50/60 三档。</li>
+    <li>分数：<code>clip(dot, -1, 1) * 100</code>，四舍五入到 1 位小数；50/60/70 三档。</li>
     <li>目标词向量按 round id 缓存；换轮时异步预热。消息在模型未就绪时跳过线索并记录 debug；不阻塞猜中判定。</li>
     <li>性能参考：同一模型下 Node 与 Python 对 20 条样例分数完全一致；单条短消息约 2ms，模型加载约 79ms（本机实测）。</li>
   </ul>
