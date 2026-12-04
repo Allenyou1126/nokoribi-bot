@@ -2,7 +2,7 @@
   <h1 id="T2XXCYgu">猜词机器人（guess-word）实现设计</h1>
   <p id="cMTI7w0m">用一个「聊天猜词」玩法整体替换现有的 keyword-bomb（关键词延迟禁言）。群友照常聊天，机器人用 BGE-small 给相似度线索；猜中得分、换词；群主/管理员用 <code>/猜词</code> 开关游戏并从后台词库中选择启用的库；Dashboard 负责维护全局词库。</p>
   <alert id="XnoXqsZF" type="warning">
-    <p>状态：已批准（2026-12-04 19:26）。UI 具体开工前还需一张 Artideck 画板并单独批准；服务端/API 可以按本设计先实现。</p>
+    <p>状态：已批准（2026-12-04 19:26）。UI 画板已选定「表格列表 + 弹窗双栏编辑器」，Dashboard 按这两个 board 实现。</p>
   </alert>
   <h2 id="0dlU8yQQ">为什么做</h2>
   <p id="v527tEKN">旧玩法是「说中炸弹词 → 随机延迟后禁言」，惩罚的是聊天本身；这次不是修旧版的某个痛点，而是用一个新玩法整体替代，不背历史包袱。新玩法把聊天内容变成线索：说得越接近隐藏词，越容易得到高分提示；猜中才得分，没有禁言。这样群友可以继续正常聊天，参与门槛低。</p>
@@ -334,7 +334,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <h3 id="9Psd6GzG">页面与视觉</h3>
   <ul id="_xPWhna4">
     <li>列表：词库名、词数、使用群数、更新时间；行操作编辑/删除。</li>
-    <li>新建/编辑弹窗：名称 + 词表 textarea（一行一个），显示有效词数；保存。</li>
+    <li>新建/编辑弹窗（已选 <code>editor-split</code>）：名称 + 左侧可搜索/勾选/删除的词表 + 右侧批量粘贴面板（追加/替换）；保存。</li>
     <li>导入弹窗：选择 JSON 文件 → 客户端解析预览（分类名/词数）→ 选择拆分/合并 → 确认；同名词库覆盖需提示。</li>
     <li>删除确认；409 时提示「先让相关群移出该词库」。</li>
     <li>空态：没有词库时提示导入 <code>word-bank.json</code>。</li>
@@ -342,13 +342,13 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
     <li>新增 <code>apps/dashboard/src/lib/guess-word-api.ts</code>、<code>styles/guess-word.css</code>、<code>pages/GuessWordPage.tsx</code>；路由与导航接入。</li>
   </ul>
   <h3 id="v0nCN-bq">UI 画板门禁（你的要求）</h3>
-  <p id="bxaMCJhf">在写 <code>GuessWordPage.tsx</code> / <code>guess-word.css</code> 之前，先用 Artideck 画板展示词库页的 UI 设计，等你批准后再写 Dashboard UI。服务端/API 可以并行实现，不受这个门禁影响。</p>
+  <p id="bxaMCJhf">画板已展示并选定：列表用表格，编辑词库用「弹窗双栏」（<code>editor-split</code>）。按这两个 board 实现 Dashboard UI；其余状态（空态、403、加载、删除被占用、390 窄屏、深色）沿用画板。</p>
   <ul id="swtNXeqI">
     <li>画板至少覆盖：有词库列表、空态、新建/编辑弹窗、导入（拆分/合并预览）、删除确认、被占用 409、403、加载态、1280 桌面与 390 窄屏。</li>
     <li>画板延续现有 Cyber Ice token 与页面外壳，不新造视觉方向；批准后才进入 UI 代码。</li>
-    <li>画板 id 是 <code>guess-word-ui</code>；列表布局已选「表格」，编辑词库 UX 已补三版（全页编辑器 / 弹窗双栏 / 分步向导），等用户选一版。</li>
+    <li>画板 id 是 <code>guess-word-ui</code>；列表已选 <code>list-table</code>，编辑词库已选 <code>editor-split</code>；其余三版编辑方案保留在画板作历史。</li>
   </ul>
-  <p id="ZT3N7u53"><ref artboard="guess-word-ui" to="QbzymoaALUZzKIxicRd3I" group="layout">已选表格列表</ref> · <ref artboard="guess-word-ui" to="QbzymoaALUZzKIxicRd3I" group="editor-ux">编辑词库 UX 第二轮</ref></p>
+  <p id="ZT3N7u53"><ref artboard="guess-word-ui" to="QbzymoaALUZzKIxicRd3I" board="list-table">已选表格列表</ref> · <ref artboard="guess-word-ui" to="QbzymoaALUZzKIxicRd3I" board="editor-split">已选弹窗双栏编辑器</ref></p>
   <h2 id="0rvT3wq_">评分器</h2>
   <ul id="27zZufgt">
     <li>Node 移植：<code>onnxruntime-node</code> + <code>@huggingface/tokenizers</code>；使用与 Python demo 相同的 <code>Xenova/bge-small-zh-v1.5</code> 的 <code>model_int8.onnx</code>、<code>tokenizer.json</code>、<code>tokenizer_config.json</code>。</li>
