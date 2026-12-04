@@ -58,7 +58,7 @@ Nix：
 - `apps/server/src/middlewares/dashboard.ts`：托管 Dashboard 构建产物，接受 `text/html` 的非 `/api` GET 请求回退到 `index.html`
 - `apps/server/src/plugins/`：插件目录，每个插件为 `<id>/index.ts` 并默认导出 `definePlugin()`；启动时自动发现，新增插件后需重启 dev 进程
 - `apps/server/src/plugins/furry-image/`：读取上游 `furimg_*` 表与配置目录 `data/furimg/` 图片，注册 `/来只毛 [名称]`、`/来只<名称>`；本地图片经素材管理上传为 `qqbot-media://` 后嵌入 Markdown，与“再来一张”按钮同条发送；提供 `/api/furry-image/*` 管理 API（Bearer Token + `furry-image` 角色）
-- `apps/server/src/plugins/guess-word/`：用 BGE-small 整句相似度做群聊猜词；`/猜词` 开关/选库/榜单与 `@机器人 分数/字数/猜`；注册 `/api/guess-word/banks` 词库管理 API（`guess-word` 角色），模型首次下载到 `data/models/`；旧 `keyword_bomb_*` 表保留
+- `apps/server/src/plugins/guess-word/`：用 BGE-small 整句相似度做群聊猜词；`/猜词` 开关/选库/榜单与 `@机器人 分数/字数/猜`；注册 `/api/guess-word/banks` 词库管理 API（`guess-word` 角色），模型首次下载到 `data/models/`；推理在 `scorer-worker` 线程，避免阻塞主事件循环；旧 `keyword_bomb_*` 表保留
 - `apps/server/src/plugins/join-approval/`：监听入群申请，按 `join_approval_groups` 中的每群配置与加群备注关键词自动通过；注册 `/api/join-approval/*` 群级配置与群组列表 API（Token + 群管理员守卫）；QQ 等级条件仅 Dashboard 禁用占位，不参与判定
 - `apps/server/src/routes/api.ts`：JSON API，当前提供 `GET /api/health`
 - `apps/server/scripts/copy-dashboard.mjs`：构建时把 `apps/dashboard/dist` 复制到 `apps/server/dist/public`

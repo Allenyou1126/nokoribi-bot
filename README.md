@@ -682,6 +682,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 
 - 模型首次缺失时下载到 `data/models/bge-small-zh-v1.5/`；可用 `GUESS_WORD_MODEL_DIR` 指向已有目录。下载不做 SHA-256 校验。
 - 长消息按 510 个内容 token 分块，取 CLS 向量加权平均；与 Python demo 的 overflow 行为一致。
+- 推理在 `worker_threads` 的 `scorer-worker` 中执行；主线程只做消息与结果编排，长消息评分不阻塞 Bot 事件循环（模型 smoke 断言主循环最大间隔低于 25ms）。
 - `onnxruntime-node` 的 postinstall 在 `pnpm-workspace.yaml` 用 `allowBuilds: onnxruntime-node: false` 关闭，直接使用包内 CPU 二进制；不要允许 postinstall，否则可能触发 CUDA 下载并破坏离线构建。
 - 模型加载失败时仅线索不可用，猜中/查询仍可用；不会阻塞 Bot 启动。
 
