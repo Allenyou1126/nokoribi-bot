@@ -1,0 +1,438 @@
+/* oxlint-disable max-lines, max-statements -- 游戏状态机集中处理队列、轮次、结算与查询 */
+
+import { randomInt as cryptoRandomInt, randomUUID } from "node:crypto";
+
+import type { Logger } from "log4js";
+
+import type { GuessWordStore } from "./store";
+import { GUESS_WORD_LIMITS } from "./types";
+import type {
+    GuessWordGroupRow,
+    GuessWordLeaderboardEntry,
+    GuessWordNextRoundInput,
+    GuessWordRoundRow,
+    GuessWordUserTotals,
+    GuessWordWordCandidate,
+} from "./types";
+
+const BEIJING_DATE = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+});
+
+export function beijingDate(date: Date): string {
+    return BEIJING_DATE.format(date);
+}
+
+/** 评分器最小接口；测试可以注入 stub。 */
+export type GuessWordRoundLike = {
+    readonly word: string;
+    readonly wordLength: number;
+    readonly score: (text: string) => Promise<number>;
+    readonly feedback: (text: string) => Promise<string | null>;
+};
+
+export type GuessWordScorerLike = {
+    readonly newRound: (word: string) => Promise<GuessWordRoundLike>;
+};
+
+export type GuessWordGameOptions = {
+    readonly store: GuessWordStore;
+    readonly scorer: GuessWordScorerLike;
+    readonly logger?: Logger;
+    readonly now?: () => Date;
+    readonly randomInt?: (maxExclusive: number) => number;
+};
+
+export type AddBankResult =
+    | {
+          readonly status: "enabled";
+          readonly bankName: string;
+          readonly roundId: string;
+          readonly wordLength: number;
+      }
+    | { readonly status: "empty-bank"; readonly bankName: string };
+
+export type RemoveBankResult =
+    | {
+          readonly status: "removed";
+          readonly bankName: string;
+          readonly disabled: boolean;
+          readonly nextWordLength?: number;
+      }
+    | { readonly status: "not-joined"; readonly bankName: string };
+
+export type EnableResult =
+    | {
+          readonly status: "enabled";
+          readonly roundId: string;
+          readonly wordLength: number;
+          readonly bankCount: number;
+      }
+    | { readonly status: "no-banks" };
+
+export type GuessResult =
+    | {
+          readonly status: "correct";
+          readonly word: string;
+          readonly nextWordLength: number | null;
+          readonly paused: boolean;
+      }
+    | { readonly status: "wrong" }
+    | { readonly status: "disabled" }
+    | { readonly status: "stale" };
+
+export type GuessWordGameStatus = {
+    readonly group: GuessWordGroupRow | undefined;
+    readonly round: GuessWordRoundRow | undefined;
+    readonly bankIds: readonly string[];
+};
+
+/** 群级猜词状态机；所有会改变群/轮次的操作都走同一队列。 */
+export class GuessWordGame {
+    readonly #store: GuessWordStore;
+    readonly #scorer: GuessWordScorerLike;
+    readonly #logger: Logger | undefined;
+    readonly #now: () => Date;
+    readonly #randomInt: (maxExclusive: number) => number;
+    readonly #queues = new Map<string, Promise<unknown>>();
+    readonly #scorerRounds = new Map<
+        string,
+        Promise<GuessWordRoundLike>
+    >();
+
+    constructor(options: GuessWordGameOptions) {
+        this.#store = options.store;
+        this.#scorer = options.scorer;
+        this.#logger = options.logger;
+        this.#now = options.now ?? (() => new Date());
+        this.#randomInt =
+            options.randomInt ??
+            ((maxExclusive) => cryptoRandomInt(0, maxExclusive));
+    }
+
+    getGroup(groupId: string): Promise<GuessWordGroupRow | undefined> {
+        return this.#store.getGroup(groupId);
+    }
+
+    getCurrentRound(groupId: string): Promise<GuessWordRoundRow | undefined> {
+        return this.#store.getCurrentRound(groupId);
+    }
+
+    async getStatus(groupId: string): Promise<GuessWordGameStatus> {
+        const [group, round, bankIds] = await Promise.all([
+            this.#store.getGroup(groupId),
+            this.#store.getCurrentRound(groupId),
+            this.#store.getGroupBankIds(groupId),
+        ]);
+        return { group, round, bankIds };
+    }
+
+    addBank(groupId: string, bankId: string): Promise<AddBankResult> {
+        return this.#withGroup(groupId, async () => {
+            const bank = await this.#store.getBank(bankId);
+            if (bank.words.length === 0) {
+                return { status: "empty-bank", bankName: bank.name };
+            }
+
+            const joined = await this.#store.getGroupBankIds(groupId);
+            const alreadyJoined = joined.includes(bankId);
+            if (!alreadyJoined) {
+                await this.#store.addGroupBank(groupId, bankId);
+            }
+            await this.#store.setGroupEnabled(groupId, true);
+
+            if (alreadyJoined) {
+                const current = await this.#store.getCurrentRound(groupId);
+                if (current !== undefined) {
+                    return {
+                        status: "enabled",
+                        bankName: bank.name,
+                        roundId: current.id,
+                        wordLength: [...current.word].length,
+                    };
+                }
+            }
+
+            const current = await this.#store.getCurrentRound(groupId);
+            if (current !== undefined) {
+                await this.#store.deleteCurrentRound(groupId);
+            }
+            const round = await this.#startRound(groupId);
+            if (round === undefined) {
+                return { status: "empty-bank", bankName: bank.name };
+            }
+            return {
+                status: "enabled",
+                bankName: bank.name,
+                roundId: round.id,
+                wordLength: [...round.word].length,
+            };
+        });
+    }
+
+    removeBank(groupId: string, bankId: string): Promise<RemoveBankResult> {
+        return this.#withGroup(groupId, async () => {
+            const bank = await this.#store.getBank(bankId);
+            const joined = await this.#store.getGroupBankIds(groupId);
+            if (!joined.includes(bankId)) {
+                return { status: "not-joined", bankName: bank.name };
+            }
+
+            await this.#store.removeGroupBank(groupId, bankId);
+            const remaining = await this.#store.getGroupBankIds(groupId);
+            const group = await this.#store.getGroup(groupId);
+            const wasEnabled = group?.enabled === 1;
+
+            if (remaining.length === 0) {
+                await this.#store.setGroupEnabled(groupId, false);
+                await this.#store.deleteCurrentRound(groupId);
+                return {
+                    status: "removed",
+                    bankName: bank.name,
+                    disabled: true,
+                };
+            }
+            if (!wasEnabled) {
+                return {
+                    status: "removed",
+                    bankName: bank.name,
+                    disabled: false,
+                };
+            }
+
+            await this.#store.deleteCurrentRound(groupId);
+            const round = await this.#startRound(groupId);
+            return {
+                status: "removed",
+                bankName: bank.name,
+                disabled: false,
+                nextWordLength:
+                    round === undefined ? undefined : [...round.word].length,
+            };
+        });
+    }
+
+    enable(groupId: string): Promise<EnableResult> {
+        return this.#withGroup(groupId, async () => {
+            const bankIds = await this.#store.getGroupBankIds(groupId);
+            if (bankIds.length === 0) {
+                return { status: "no-banks" };
+            }
+            await this.#store.setGroupEnabled(groupId, true);
+            const current = await this.#store.getCurrentRound(groupId);
+            if (current !== undefined) {
+                return {
+                    status: "enabled",
+                    roundId: current.id,
+                    wordLength: [...current.word].length,
+                    bankCount: bankIds.length,
+                };
+            }
+            const round = await this.#startRound(groupId);
+            if (round === undefined) {
+                return { status: "no-banks" };
+            }
+            return {
+                status: "enabled",
+                roundId: round.id,
+                wordLength: [...round.word].length,
+                bankCount: bankIds.length,
+            };
+        });
+    }
+
+    disable(groupId: string): Promise<{ wasEnabled: boolean }> {
+        return this.#withGroup(groupId, async () => {
+            const group = await this.#store.getGroup(groupId);
+            if (group === undefined) {
+                return { wasEnabled: false };
+            }
+            await this.#store.deleteCurrentRound(groupId);
+            await this.#store.setGroupEnabled(groupId, false);
+            return { wasEnabled: group.enabled === 1 };
+        });
+    }
+
+    // oxlint-disable-next-line max-params -- 命令/listener 直接传群、用户、昵称与文本
+    guess(
+        groupId: string,
+        userOpenid: string,
+        userName: string,
+        text: string
+    ): Promise<GuessResult> {
+        return this.#withGroup(groupId, async () => {
+            const group = await this.#store.getGroup(groupId);
+            if (group === undefined || group.enabled !== 1) {
+                return { status: "disabled" };
+            }
+
+            let round = await this.#store.getCurrentRound(groupId);
+            if (round === undefined) {
+                round = await this.#startRound(groupId);
+            }
+            if (round === undefined) {
+                return { status: "disabled" };
+            }
+            if (text.trim() !== round.word) {
+                return { status: "wrong" };
+            }
+
+            const nextRound = await this.#pickNextRound(groupId);
+            const wonAt = this.#now();
+            const settled = await this.#store.settleWin({
+                groupId,
+                roundId: round.id,
+                userOpenid,
+                userName: normalizeUserName(userName),
+                wonAt: wonAt.toISOString(),
+                wonDate: beijingDate(wonAt),
+                nextRound,
+            });
+            if (!settled) {
+                return { status: "stale" };
+            }
+            this.#scorerRounds.delete(round.id);
+            return {
+                status: "correct",
+                word: round.word,
+                nextWordLength:
+                    nextRound === undefined
+                        ? null
+                        : [...nextRound.word].length,
+                paused: nextRound === undefined,
+            };
+        });
+    }
+
+    async feedback(
+        groupId: string,
+        roundId: string,
+        text: string
+    ): Promise<string | null> {
+        const current = await this.#store.getCurrentRound(groupId);
+        if (current === undefined || current.id !== roundId) {
+            return null;
+        }
+
+        let roundPromise = this.#scorerRounds.get(roundId);
+        if (roundPromise === undefined) {
+            roundPromise = this.#scorer.newRound(current.word);
+            this.#scorerRounds.set(roundId, roundPromise);
+        }
+        let feedback: string | null;
+        try {
+            const round = await roundPromise;
+            feedback = await round.feedback(text);
+        } catch (error) {
+            this.#logger?.warn(
+                "Guess word feedback failed.",
+                error instanceof Error ? error.message : String(error)
+            );
+            this.#scorerRounds.delete(roundId);
+            return null;
+        }
+
+        const after = await this.#store.getCurrentRound(groupId);
+        return after?.id === roundId ? feedback : null;
+    }
+
+    getLeaderboard(
+        groupId: string,
+        scope: "daily" | "total"
+    ): Promise<GuessWordLeaderboardEntry[]> {
+        const date = scope === "daily" ? beijingDate(this.#now()) : undefined;
+        return this.#store.getLeaderboard(groupId, date);
+    }
+
+    getUserScore(
+        groupId: string,
+        userOpenid: string
+    ): Promise<GuessWordUserTotals> {
+        return this.#store.getUserTotals(
+            groupId,
+            userOpenid,
+            beijingDate(this.#now())
+        );
+    }
+
+    listBanks(groupId: string) {
+        return this.#store.listBanksForGroup(groupId);
+    }
+
+    #withGroup<T>(groupId: string, task: () => Promise<T>): Promise<T> {
+        const previous = this.#queues.get(groupId) ?? Promise.resolve();
+        const run = previous.catch(() => null).then(task);
+        this.#queues.set(
+            groupId,
+            run.then(
+                () => null,
+                () => null
+            )
+        );
+        return run;
+    }
+
+    async #startRound(groupId: string): Promise<GuessWordRoundRow | undefined> {
+        await this.#store.ensureGroup(groupId);
+        const candidate = await this.#pickWord(groupId);
+        if (candidate === undefined) {
+            await this.#store.setGroupEnabled(groupId, false);
+            return undefined;
+        }
+        return this.#store.createRound({
+            id: randomUUID(),
+            groupId,
+            bankId: candidate.bankId,
+            word: candidate.word,
+            roundNo: await this.#store.nextRoundNumber(groupId),
+            startedAt: this.#now().toISOString(),
+        });
+    }
+
+    async #pickNextRound(
+        groupId: string
+    ): Promise<GuessWordNextRoundInput | undefined> {
+        const candidate = await this.#pickWord(groupId);
+        if (candidate === undefined) {
+            return undefined;
+        }
+        return {
+            id: randomUUID(),
+            bankId: candidate.bankId,
+            word: candidate.word,
+            roundNo: await this.#store.nextRoundNumber(groupId),
+            startedAt: this.#now().toISOString(),
+        };
+    }
+
+    async #pickWord(
+        groupId: string
+    ): Promise<GuessWordWordCandidate | undefined> {
+        const words = await this.#store.listGroupWords(groupId);
+        if (words.length === 0) {
+            return undefined;
+        }
+        const recent = new Set(
+            await this.#store.listRecentWords(
+                groupId,
+                GUESS_WORD_LIMITS.recentRounds
+            )
+        );
+        const candidates = words.filter((word) => !recent.has(word.word));
+        const pool = candidates.length > 0 ? candidates : words;
+        const index = Math.min(
+            Math.max(0, this.#randomInt(pool.length)),
+            pool.length - 1
+        );
+        return pool[index];
+    }
+}
+
+function normalizeUserName(userName: string): string {
+    const trimmed = userName.trim();
+    const name = trimmed === "" ? "群友" : trimmed;
+    return [...name].slice(0, 40).join("");
+}

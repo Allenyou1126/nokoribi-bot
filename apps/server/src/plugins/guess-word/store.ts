@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, no-await-in-loop -- 数据层集中声明 schema、迁移与 CRUD，分批写入避免 SQLite 变量上限 */
+/* oxlint-disable max-lines, max-statements, no-await-in-loop -- 数据层集中声明 schema、迁移与 CRUD，分批写入避免 SQLite 变量上限 */
 
 import { randomUUID } from "node:crypto";
 
@@ -22,9 +22,13 @@ import type {
     GuessWordBankWordRow,
     GuessWordGroupBankRow,
     GuessWordGroupRow,
+    GuessWordLeaderboardEntry,
     GuessWordMemberRow,
     GuessWordRoundRow,
+    GuessWordSettleWinInput,
     GuessWordScoreRow,
+    GuessWordUserTotals,
+    GuessWordWordCandidate,
 } from "./types";
 
 const SCHEMA_NAME = "guess-word";
@@ -591,6 +595,284 @@ export class GuessWordStore {
             .where("group_id", "=", groupId)
             .where("bank_id", "=", bankId)
             .execute();
+    }
+
+    getCurrentRound(
+        groupId: string
+    ): Promise<GuessWordRoundRow | undefined> {
+        return this.#db
+            .selectFrom(ROUNDS_TABLE)
+            .selectAll()
+            .where("group_id", "=", groupId)
+            .where("ended_at", "is", null)
+            .orderBy("started_at", "desc")
+            .executeTakeFirst();
+    }
+
+    getRound(roundId: string): Promise<GuessWordRoundRow | undefined> {
+        return this.#db
+            .selectFrom(ROUNDS_TABLE)
+            .selectAll()
+            .where("id", "=", roundId)
+            .executeTakeFirst();
+    }
+
+    async deleteCurrentRound(groupId: string): Promise<number> {
+        const result = await this.#db
+            .deleteFrom(ROUNDS_TABLE)
+            .where("group_id", "=", groupId)
+            .where("ended_at", "is", null)
+            .executeTakeFirst();
+        return Number(result.numDeletedRows);
+    }
+
+    async listRecentWords(
+        groupId: string,
+        limit: number
+    ): Promise<string[]> {
+        const rows = await this.#db
+            .selectFrom(ROUNDS_TABLE)
+            .select("word")
+            .where("group_id", "=", groupId)
+            .orderBy("started_at", "desc")
+            .limit(limit)
+            .execute();
+        return rows.map((row) => row.word);
+    }
+
+    async listGroupWords(groupId: string): Promise<GuessWordWordCandidate[]> {
+        const rows = await this.#db
+            .selectFrom("guess_word_group_banks as group_banks")
+            .innerJoin(
+                "guess_word_bank_words as bank_words",
+                "bank_words.bank_id",
+                "group_banks.bank_id"
+            )
+            .select(["bank_words.word", "bank_words.bank_id"])
+            .where("group_banks.group_id", "=", groupId)
+            .orderBy("bank_words.bank_id", "asc")
+            .orderBy("bank_words.word", "asc")
+            .execute();
+
+        const seen = new Set<string>();
+        const candidates: GuessWordWordCandidate[] = [];
+        for (const row of rows) {
+            if (seen.has(row.word)) {
+                continue;
+            }
+            seen.add(row.word);
+            candidates.push({ word: row.word, bankId: row.bank_id });
+        }
+        return candidates;
+    }
+
+    async nextRoundNumber(groupId: string): Promise<number> {
+        const row = await this.#db
+            .selectFrom(ROUNDS_TABLE)
+            .select("round_no")
+            .where("group_id", "=", groupId)
+            .orderBy("round_no", "desc")
+            .executeTakeFirst();
+        return (row?.round_no ?? 0) + 1;
+    }
+
+    async createRound(input: {
+        readonly id: string;
+        readonly groupId: string;
+        readonly bankId: string;
+        readonly word: string;
+        readonly roundNo: number;
+        readonly startedAt: string;
+    }): Promise<GuessWordRoundRow> {
+        await this.#db
+            .insertInto(ROUNDS_TABLE)
+            .values({
+                id: input.id,
+                group_id: input.groupId,
+                bank_id: input.bankId,
+                word: input.word,
+                round_no: input.roundNo,
+                started_at: input.startedAt,
+                ended_at: null,
+                winner_openid: null,
+                winner_name: null,
+            })
+            .execute();
+        const round = await this.getRound(input.id);
+        if (round === undefined) {
+            throw new GuessWordNotFoundError(
+                `Round "${input.id}" was not created.`
+            );
+        }
+        return round;
+    }
+
+    settleWin(input: GuessWordSettleWinInput): Promise<boolean> {
+        return this.#db.transaction().execute(async (trx) => {
+            const update = await trx
+                .updateTable(ROUNDS_TABLE)
+                .set({
+                    ended_at: input.wonAt,
+                    winner_openid: input.userOpenid,
+                    winner_name: input.userName,
+                })
+                .where("id", "=", input.roundId)
+                .where("ended_at", "is", null)
+                .executeTakeFirst();
+            if (Number(update.numUpdatedRows) === 0) {
+                return false;
+            }
+
+            await trx
+                .insertInto(SCORES_TABLE)
+                .values({
+                    id: randomUUID(),
+                    group_id: input.groupId,
+                    user_openid: input.userOpenid,
+                    user_name: input.userName,
+                    round_id: input.roundId,
+                    score: 1,
+                    won_at: input.wonAt,
+                    won_date: input.wonDate,
+                })
+                .execute();
+            await trx
+                .insertInto(MEMBERS_TABLE)
+                .values({
+                    group_id: input.groupId,
+                    user_openid: input.userOpenid,
+                    user_name: input.userName,
+                    updated_at: input.wonAt,
+                })
+                .onConflict((conflict) =>
+                    conflict
+                        .columns(["group_id", "user_openid"])
+                        .doUpdateSet({
+                            user_name: input.userName,
+                            updated_at: input.wonAt,
+                        })
+                )
+                .execute();
+
+            // oxlint-disable-next-line prefer-ternary -- 两个分支都包含事务写入
+            if (input.nextRound === undefined) {
+                await trx
+                    .updateTable(GROUPS_TABLE)
+                    .set({ enabled: 0, updated_at: input.wonAt })
+                    .where("group_id", "=", input.groupId)
+                    .execute();
+            } else {
+                await trx
+                    .insertInto(ROUNDS_TABLE)
+                    .values({
+                        id: input.nextRound.id,
+                        group_id: input.groupId,
+                        bank_id: input.nextRound.bankId,
+                        word: input.nextRound.word,
+                        round_no: input.nextRound.roundNo,
+                        started_at: input.nextRound.startedAt,
+                        ended_at: null,
+                        winner_openid: null,
+                        winner_name: null,
+                    })
+                    .execute();
+            }
+            return true;
+        });
+    }
+
+    async getLeaderboard(
+        groupId: string,
+        date?: string
+    ): Promise<GuessWordLeaderboardEntry[]> {
+        const scoresQuery = this.#db
+            .selectFrom(SCORES_TABLE)
+            .selectAll()
+            .where("group_id", "=", groupId);
+        const [scores, members] = await Promise.all([
+            date === undefined
+                ? scoresQuery.execute()
+                : scoresQuery.where("won_date", "=", date).execute(),
+            this.#db
+                .selectFrom(MEMBERS_TABLE)
+                .select(["user_openid", "user_name"])
+                .where("group_id", "=", groupId)
+                .execute(),
+        ]);
+        const memberNames = new Map(
+            members.map((member) => [member.user_openid, member.user_name])
+        );
+        const totals = new Map<
+            string,
+            { score: number; userName: string; latest: string }
+        >();
+        for (const row of scores) {
+            const current = totals.get(row.user_openid);
+            const userName =
+                memberNames.get(row.user_openid) ?? row.user_name;
+            if (current === undefined) {
+                totals.set(row.user_openid, {
+                    score: row.score,
+                    userName,
+                    latest: row.won_at,
+                });
+                continue;
+            }
+            current.score += row.score;
+            if (row.won_at > current.latest) {
+                current.latest = row.won_at;
+                current.userName = userName;
+            }
+        }
+
+        const sorted = [...totals.entries()]
+            .map(([userOpenid, value]) => ({
+                userOpenid,
+                userName: value.userName,
+                score: value.score,
+            }))
+            .toSorted(
+                (left, right) =>
+                    right.score - left.score ||
+                    left.userName.localeCompare(right.userName, "zh-CN")
+            );
+
+        let rank = 0;
+        let previousScore = Number.NaN;
+        return sorted.map((entry, index) => {
+            if (entry.score !== previousScore) {
+                rank = index + 1;
+                previousScore = entry.score;
+            }
+            return {
+                userOpenid: entry.userOpenid,
+                userName: entry.userName,
+                score: entry.score,
+                rank,
+            };
+        });
+    }
+
+    async getUserTotals(
+        groupId: string,
+        userOpenid: string,
+        date: string
+    ): Promise<GuessWordUserTotals> {
+        const rows = await this.#db
+            .selectFrom(SCORES_TABLE)
+            .select(["score", "won_date"])
+            .where("group_id", "=", groupId)
+            .where("user_openid", "=", userOpenid)
+            .execute();
+        let today = 0;
+        let total = 0;
+        for (const row of rows) {
+            total += row.score;
+            if (row.won_date === date) {
+                today += row.score;
+            }
+        }
+        return { today, total };
     }
 
     async #assertNameAvailable(

@@ -117,3 +117,43 @@ export type GuessWordBankImport = {
     /** merge 模式下的目标词库名。 */
     readonly name?: string;
 };
+
+/** 抽词候选：词与来源词库。 */
+export type GuessWordWordCandidate = {
+    readonly word: string;
+    readonly bankId: string;
+};
+
+/** 下一轮的插入数据；由 game 选好词后交给 store 事务写入。 */
+export type GuessWordNextRoundInput = {
+    readonly id: string;
+    readonly bankId: string;
+    readonly word: string;
+    readonly roundNo: number;
+    readonly startedAt: string;
+};
+
+/** 猜中结算：结束当前轮、记分、写成员，并插入下一轮（或暂停游戏）。 */
+export type GuessWordSettleWinInput = {
+    readonly groupId: string;
+    readonly roundId: string;
+    readonly userOpenid: string;
+    readonly userName: string;
+    readonly wonAt: string;
+    readonly wonDate: string;
+    readonly nextRound?: GuessWordNextRoundInput;
+};
+
+/** 榜单一行；rank 由同分并列计算。 */
+export type GuessWordLeaderboardEntry = {
+    readonly rank: number;
+    readonly userOpenid: string;
+    readonly userName: string;
+    readonly score: number;
+};
+
+/** 个人今日/累计分数。 */
+export type GuessWordUserTotals = {
+    readonly today: number;
+    readonly total: number;
+};
