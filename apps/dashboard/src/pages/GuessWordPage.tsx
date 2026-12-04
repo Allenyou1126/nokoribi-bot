@@ -184,7 +184,7 @@ function wordsForImport(data: unknown): string[] {
 }
 
 export function GuessWordPage() {
-    const { roles, user } = useAuth();
+    const { refresh, roles, user } = useAuth();
     const capabilities = capabilitiesFor(user, roles);
     const canManage = capabilities.canManageGuessWord;
 
@@ -481,7 +481,11 @@ export function GuessWordPage() {
                 message: deleteTarget.name,
             });
         } catch (error) {
-            setDeleteError(errorText(error));
+            setDeleteError(
+                error instanceof ApiError && error.status === 409
+                    ? `无法删除：还有群在使用这个词库。先让相关群用 /猜词 关闭 ${deleteTarget.name} 移出，再删除。`
+                    : errorText(error)
+            );
         } finally {
             setDeleteBusy(false);
         }
@@ -519,7 +523,7 @@ export function GuessWordPage() {
                         className="btn btn--secondary"
                         type="button"
                         onClick={() => {
-                            void loadBanks();
+                            void refresh();
                         }}
                     >
                         <RefreshCw size={14} strokeWidth={1.8} />

@@ -170,10 +170,7 @@ export class GuessWordGame {
                 }
             }
 
-            const current = await this.#store.getCurrentRound(groupId);
-            if (current !== undefined) {
-                await this.#store.deleteCurrentRound(groupId);
-            }
+            await this.#deleteCurrentRound(groupId);
             const round = await this.#startRound(groupId);
             if (round === undefined) {
                 return { status: "empty-bank", bankName: bank.name };
@@ -202,7 +199,7 @@ export class GuessWordGame {
 
             if (remaining.length === 0) {
                 await this.#store.setGroupEnabled(groupId, false);
-                await this.#store.deleteCurrentRound(groupId);
+                await this.#deleteCurrentRound(groupId);
                 return {
                     status: "removed",
                     bankName: bank.name,
@@ -217,7 +214,7 @@ export class GuessWordGame {
                 };
             }
 
-            await this.#store.deleteCurrentRound(groupId);
+            await this.#deleteCurrentRound(groupId);
             const round = await this.#startRound(groupId);
             return {
                 status: "removed",
@@ -264,7 +261,7 @@ export class GuessWordGame {
             if (group === undefined) {
                 return { wasEnabled: false };
             }
-            await this.#store.deleteCurrentRound(groupId);
+            await this.#deleteCurrentRound(groupId);
             await this.#store.setGroupEnabled(groupId, false);
             return { wasEnabled: group.enabled === 1 };
         });
@@ -387,6 +384,14 @@ export class GuessWordGame {
             )
         );
         return run;
+    }
+
+    async #deleteCurrentRound(groupId: string): Promise<void> {
+        const current = await this.#store.getCurrentRound(groupId);
+        if (current !== undefined) {
+            this.#scorerRounds.delete(current.id);
+        }
+        await this.#store.deleteCurrentRound(groupId);
     }
 
     async #startRound(groupId: string): Promise<GuessWordRoundRow | undefined> {

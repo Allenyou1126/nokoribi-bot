@@ -118,8 +118,36 @@ export function leaderboardEmptyText(scope: "daily" | "total"): string {
     return scope === "daily" ? EMPTY_LEADERBOARD : EMPTY_TOTAL_LEADERBOARD;
 }
 
+const MARKDOWN_CHARS = new Set([
+    "\\",
+    "`",
+    "*",
+    "_",
+    "{",
+    "}",
+    "[",
+    "]",
+    "(",
+    ")",
+    "#",
+    "+",
+    ".",
+    "!",
+    "|",
+    ">",
+    "~",
+    "-",
+]);
+
 function sanitizeName(name: string): string {
-    const cleaned = name.replaceAll(/[\r\n\t]+/gu, " ").trim();
+    const cleaned = [...name]
+        .filter((char) => {
+            const code = char.codePointAt(0) ?? 0;
+            return code >= 0x20 && code !== 0x7F;
+        })
+        .filter((char) => !MARKDOWN_CHARS.has(char))
+        .join("")
+        .trim();
     return [...(cleaned === "" ? "群友" : cleaned)].slice(0, 20).join("");
 }
 

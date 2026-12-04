@@ -22,6 +22,7 @@ import {
 import { GuessWordGame } from "../src/plugins/guess-word/game";
 import type { GuessWordScorerLike } from "../src/plugins/guess-word/game";
 import { attachGuessWordListener } from "../src/plugins/guess-word/listener";
+import { leaderboardMarkdown } from "../src/plugins/guess-word/messages";
 import {
     GuessWordStore,
     registerGuessWordSchema,
@@ -334,6 +335,20 @@ async function testCommands(
     const fallback = replyText(flaky.replies.at(-1));
     assert.match(fallback, /测试群友/u);
     assert.doesNotMatch(fallback, /^## /u);
+
+    const sanitized = leaderboardMarkdown("daily", [
+        {
+            rank: 1,
+            userOpenid: "markdown-user",
+            userName: "*坏*名字[#]|>",
+            score: 3,
+        },
+    ]);
+    const sanitizedRow = sanitized
+        .split("\n")
+        .find((line) => line.includes("坏名字"));
+    assert.ok(sanitizedRow !== undefined);
+    assert.doesNotMatch(sanitizedRow, /[*[\]|>]/u);
 
     await cmd.dispatch("猜词 开启 不存在的词库", manager.session);
     assert.match(replyText(manager.replies.at(-1)), /没有找到词库/u);
