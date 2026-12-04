@@ -1,12 +1,19 @@
-/* oxlint-disable no-console, max-statements, max-lines-per-function, no-await-expression-member -- 冒烟脚本集中验证数据层与游戏逻辑，按主线顺序断言 */
+/* oxlint-disable no-console, max-statements, max-lines, max-lines-per-function, no-await-expression-member, import/max-dependencies -- 冒烟脚本集中验证数据层、游戏、命令与监听，按主线顺序断言 */
 
 import assert from "node:assert/strict";
 
 import SQLite from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
+import type { Bot, GroupMessageEvent } from "qq-official-bot";
 
+import { createCommandRegistry } from "../src/libs/command";
+import type {
+    CommandRegistry,
+    CommandSession,
+} from "../src/libs/command";
 import type { DatabaseSchema } from "../src/libs/database/schema";
 import { SchemaRegistry } from "../src/libs/database/schema";
+import { registerGuessWordCommands } from "../src/plugins/guess-word/commands";
 import {
     GuessWordInUseError,
     GuessWordNotFoundError,
@@ -14,6 +21,7 @@ import {
 } from "../src/plugins/guess-word/errors";
 import { GuessWordGame } from "../src/plugins/guess-word/game";
 import type { GuessWordScorerLike } from "../src/plugins/guess-word/game";
+import { attachGuessWordListener } from "../src/plugins/guess-word/listener";
 import {
     GuessWordStore,
     registerGuessWordSchema,
@@ -193,6 +201,242 @@ async function testGame(store: GuessWordStore): Promise<void> {
     assert.equal((await game.getLeaderboard(GAME_GROUP_ID, "total")).length, 2);
 }
 
+const COMMAND_GROUP_ID = "command-group-openid";
+const LISTENER_GROUP_ID = "listener-group-openid";
+
+type FakeSession = CommandSession & {
+    message_type: "group" | "private";
+    sub_type: string;
+    group_id?: string;
+    user_id: string;
+    sender: {
+        user_id: string;
+        user_openid: string;
+        user_name: string;
+        member_nickname: string;
+        permissions: string[];
+    };
+};
+
+function createFakeSession(options: {
+    readonly kind?: "group" | "private";
+    readonly subType?: string;
+    readonly role?: "owner" | "admin" | "member";
+    readonly userId?: string;
+}): { readonly session: FakeSession; readonly replies: unknown[] } {
+    const replies: unknown[] = [];
+    const userId = options.userId ?? "u1";
+    return {
+        replies,
+        session: {
+            message_type: options.kind ?? "group",
+            sub_type:
+                options.subType ??
+                (options.kind === "private" ? "friend" : "normal"),
+            group_id: COMMAND_GROUP_ID,
+            user_id: userId,
+            sender: {
+                user_id: userId,
+                user_openid: userId,
+                user_name: "测试群友",
+                member_nickname: "测试群友",
+                permissions: [options.role ?? "member"],
+            },
+            reply: (message) => {
+                replies.push(message);
+            },
+        },
+    };
+}
+
+function replyText(value: unknown): string {
+    if (typeof value === "string") {
+        return value;
+    }
+    if (Array.isArray(value)) {
+        return value.map((item) => replyText(item)).join("");
+    }
+    if (value !== null && typeof value === "object") {
+        const element = value as {
+            type?: string;
+            data?: { content?: string; text?: string };
+        };
+        if (element.type === "markdown") {
+            return element.data?.content ?? "";
+        }
+        if (element.type === "text") {
+            return element.data?.text ?? "";
+        }
+    }
+    return JSON.stringify(value);
+}
+
+async function testCommands(
+    store: GuessWordStore
+): Promise<CommandRegistry> {
+    const cmd: CommandRegistry = createCommandRegistry({
+        caseSensitive: false,
+    });
+    const game = new GuessWordGame({
+        store,
+        scorer: stubScorer,
+        now: () => new Date("2026-12-04T10:00:00.000Z"),
+        randomInt: () => 0,
+    });
+    registerGuessWordCommands({ cmd, game });
+
+    await store.createBank({
+        name: "命令词库",
+        words: ["苹果", "香蕉", "橘子"],
+    });
+    const manager = createFakeSession({ role: "owner" });
+    const member = createFakeSession({ role: "member" });
+
+    await cmd.dispatch("猜词 词库", manager.session);
+    assert.match(replyText(manager.replies.at(-1)), /命令词库/u);
+
+    await cmd.dispatch("猜词 开启 命令词库", manager.session);
+    assert.match(replyText(manager.replies.at(-1)), /已加入词库/u);
+    assert.ok(await game.getCurrentRound(COMMAND_GROUP_ID));
+
+    await cmd.dispatch("猜词 开启 命令词库", member.session);
+    assert.match(replyText(member.replies.at(-1)), /只有群主或管理员/u);
+
+    await cmd.dispatch("分数", member.session);
+    assert.equal(replyText(member.replies.at(-1)), "你今天 0 分，累计 0 分。");
+
+    const round = await game.getCurrentRound(COMMAND_GROUP_ID);
+    assert.ok(round !== undefined);
+    await cmd.dispatch("字数", member.session);
+    assert.match(replyText(member.replies.at(-1)), /本轮词语有/u);
+
+    await cmd.dispatch(`猜 ${round.word}`, member.session);
+    assert.match(replyText(member.replies.at(-1)), /猜对了/u);
+
+    await cmd.dispatch("分数", member.session);
+    assert.equal(replyText(member.replies.at(-1)), "你今天 1 分，累计 1 分。");
+
+    await cmd.dispatch("猜 完全不对", member.session);
+    assert.equal(replyText(member.replies.at(-1)), "没猜中，再试试。");
+
+    await cmd.dispatch("猜词 日榜", member.session);
+    assert.match(replyText(member.replies.at(-1)), /测试群友/u);
+
+    const flaky = createFakeSession({ role: "member" });
+    flaky.session.reply = (message) => {
+        if (typeof message === "object" && message !== null) {
+            return Promise.reject(new Error("Markdown is not supported"));
+        }
+        flaky.replies.push(message);
+        return Promise.resolve();
+    };
+    await cmd.dispatch("猜词 日榜", flaky.session);
+    const fallback = replyText(flaky.replies.at(-1));
+    assert.match(fallback, /测试群友/u);
+    assert.doesNotMatch(fallback, /^## /u);
+
+    await cmd.dispatch("猜词 开启 不存在的词库", manager.session);
+    assert.match(replyText(manager.replies.at(-1)), /没有找到词库/u);
+
+    const atSession = createFakeSession({ subType: "at" });
+    await cmd.dispatch("猜词 词库", atSession.session);
+    assert.match(replyText(atSession.replies.at(-1)), /请用 \/猜词/u);
+
+    const privateSession = createFakeSession({ kind: "private" });
+    await cmd.dispatch("猜词 词库", privateSession.session);
+    assert.equal(
+        replyText(privateSession.replies.at(-1)),
+        "该命令只能在群聊中使用。"
+    );
+
+    await cmd.dispatch("猜词 关闭", manager.session);
+    assert.equal(await game.getCurrentRound(COMMAND_GROUP_ID), undefined);
+    return cmd;
+}
+
+type FakeGroupEvent = GroupMessageEvent & {
+    readonly replies: unknown[];
+};
+
+let messageSequence = 0;
+
+function createFakeGroupEvent(text: string, subType = "normal"): FakeGroupEvent {
+    messageSequence += 1;
+    const replies: unknown[] = [];
+    return {
+        replies,
+        message_type: "group",
+        sub_type: subType,
+        group_id: LISTENER_GROUP_ID,
+        message_id: `message-${messageSequence}`,
+        user_id: "u1",
+        sender: {
+            user_id: "u1",
+            user_openid: "u1",
+            user_name: "测试群友",
+            member_nickname: "测试群友",
+            permissions: ["member"],
+        },
+        message: [{ type: "text", data: { text } }],
+        reply: (message: unknown) => {
+            replies.push(message);
+        },
+    } as unknown as FakeGroupEvent;
+}
+
+async function testListener(
+    store: GuessWordStore,
+    cmd: CommandRegistry
+): Promise<void> {
+    const game = new GuessWordGame({
+        store,
+        scorer: stubScorer,
+        now: () => new Date("2026-12-04T10:00:00.000Z"),
+        randomInt: () => 0,
+    });
+    const bank = await store.createBank({
+        name: "监听词库",
+        words: ["苹果", "香蕉", "橘子"],
+    });
+    await game.addBank(LISTENER_GROUP_ID, bank.id);
+    const bot = { on: () => null } as unknown as Bot;
+    const handler = attachGuessWordListener({ bot, cmd, game });
+
+    const hintEvent = createFakeGroupEvent("随便说点什么");
+    await handler(hintEvent);
+    assert.match(replyText(hintEvent.replies.at(-1)), /💡50.0分/u);
+
+    await handler(hintEvent);
+    assert.equal(
+        hintEvent.replies.length,
+        1,
+        "duplicate message id must be ignored"
+    );
+
+    const imageEvent = createFakeGroupEvent("");
+    imageEvent.message = [{ type: "image", data: { file_image: "x" } }];
+    await handler(imageEvent);
+    assert.equal(imageEvent.replies.length, 0);
+
+    const atQuery = createFakeGroupEvent("字数", "at");
+    await handler(atQuery);
+    assert.equal(atQuery.replies.length, 0, "commands are left to dispatcher");
+
+    const atWrong = createFakeGroupEvent("完全不对", "at");
+    await handler(atWrong);
+    assert.equal(replyText(atWrong.replies.at(-1)), "没猜中，再试试。");
+
+    const round = await game.getCurrentRound(LISTENER_GROUP_ID);
+    assert.ok(round !== undefined);
+    const winEvent = createFakeGroupEvent(round.word);
+    await handler(winEvent);
+    assert.match(replyText(winEvent.replies.at(-1)), /猜对了/u);
+    assert.equal(
+        (await game.getLeaderboard(LISTENER_GROUP_ID, "total")).length,
+        1
+    );
+}
+
 async function main(): Promise<void> {
     const { db, store } = await createStore();
 
@@ -280,6 +524,9 @@ async function main(): Promise<void> {
     await assert.rejects(() => store.getBank(bank.id), GuessWordNotFoundError);
 
     await testGame(store);
+
+    const commandRegistry = await testCommands(store);
+    await testListener(store, commandRegistry);
 
     console.log("guess-word smoke test passed");
 }

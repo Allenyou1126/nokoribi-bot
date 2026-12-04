@@ -1,16 +1,25 @@
 import { definePlugin } from "@/libs/plugin";
 
+import { registerGuessWordCommands } from "./commands";
+import { GuessWordGame } from "./game";
+import { attachGuessWordListener } from "./listener";
 import { GuessWordScorer } from "./scorer";
-import { registerGuessWordSchema } from "./store";
+import { GuessWordStore, registerGuessWordSchema } from "./store";
 
 export default definePlugin({
     id: "guess-word",
-    setup({ db, logger }) {
+    setup({ bot, cmd, db, logger }) {
         registerGuessWordSchema(db.schemas);
+        const store = new GuessWordStore(db.db);
         const scorer = new GuessWordScorer({ logger });
+        const game = new GuessWordGame({ store, scorer, logger });
+
+        registerGuessWordCommands({ cmd, game, logger });
+        attachGuessWordListener({ bot, cmd, game, logger });
+
         void scorer.initialize().catch(() => {
             // 失败已在 scorer 内记录；线索降级，不阻塞其他插件。
         });
-        logger.info("Guess word schema registered; scorer initializing.");
+        logger.info("Guess word commands and listener attached.");
     },
 });

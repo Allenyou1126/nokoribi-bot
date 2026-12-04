@@ -121,6 +121,20 @@ export class GuessWordGame {
         return this.#store.getCurrentRound(groupId);
     }
 
+    ensureRound(groupId: string): Promise<GuessWordRoundRow | undefined> {
+        return this.#withGroup(groupId, async () => {
+            const group = await this.#store.getGroup(groupId);
+            if (group === undefined || group.enabled !== 1) {
+                return;
+            }
+            const current = await this.#store.getCurrentRound(groupId);
+            if (current !== undefined) {
+                return current;
+            }
+            return this.#startRound(groupId);
+        });
+    }
+
     async getStatus(groupId: string): Promise<GuessWordGameStatus> {
         const [group, round, bankIds] = await Promise.all([
             this.#store.getGroup(groupId),

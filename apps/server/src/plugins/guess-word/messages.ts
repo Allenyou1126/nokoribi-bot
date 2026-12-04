@@ -1,0 +1,183 @@
+import type { Logger } from "log4js";
+import { segment } from "qq-official-bot";
+
+import type { CommandSession } from "@/libs/command";
+
+import type {
+    GuessWordBankListItem,
+    GuessWordLeaderboardEntry,
+    GuessWordUserTotals,
+} from "./types";
+
+export const NOT_GROUP = "该命令只能在群聊中使用。";
+export const NO_PERMISSION = "只有群主或管理员可以操作猜词。";
+export const NOT_ENABLED =
+    "本群还没开启猜词。群主/管理员可以用 /猜词 开启 词库名 开启。";
+export const WRONG_GUESS = "没猜中，再试试。";
+export const STALE_ROUND = "这一轮已经结束了，看看新一轮吧。";
+export const EMPTY_GUESS = "用法：@机器人 猜 你猜的词";
+export const MISSING_MEMBER = "无法识别发送者身份，暂时无法提交答案。";
+export const NO_ROUND = "本群现在没有正在进行的猜词。";
+export const NO_BANKS = "后台还没有词库，请先在 Dashboard 添加或导入。";
+export const NO_JOINED_BANKS =
+    "本群还没有加入词库。用 /猜词 开启 词库名 先加入一个。";
+export const SLASH_ONLY = "请用 /猜词 … 执行这个操作。";
+export const EMPTY_LEADERBOARD = "今天还没人猜中。";
+export const EMPTY_TOTAL_LEADERBOARD = "还没有人猜中过。";
+
+const USAGE =
+    "用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 词库 · /猜词 日榜 · /猜词 总榜";
+
+export function usageText(): string {
+    return USAGE;
+}
+
+export function winMessage(
+    word: string,
+    nextWordLength: number | null,
+    paused: boolean
+): string {
+    if (paused || nextWordLength === null) {
+        return `猜对了，+1 分！本轮答案是「${word}」。词库为空，游戏已暂停。`;
+    }
+    return `猜对了，+1 分！本轮答案是「${word}」，下一轮答案是${nextWordLength}个字。`;
+}
+
+export function scoreText(totals: GuessWordUserTotals): string {
+    return `你今天 ${totals.today} 分，累计 ${totals.total} 分。`;
+}
+
+export function wordCountText(wordLength: number): string {
+    return `本轮词语有 ${wordLength} 个字。`;
+}
+
+export function enabledMessage(bankCount: number): string {
+    return `已开启猜词，使用已加入的 ${bankCount} 个词库。`;
+}
+
+export function joinedBankMessage(bankName: string): string {
+    return `已加入词库「${bankName}」，开始新一轮。`;
+}
+
+export function alreadyJoinedMessage(bankName: string): string {
+    return `词库「${bankName}」已经在使用中。`;
+}
+
+export function removedBankMessage(
+    bankName: string,
+    disabled: boolean,
+    nextWordLength: number | null | undefined
+): string {
+    if (disabled) {
+        return `已移出词库「${bankName}」，猜词已关闭。`;
+    }
+    if (nextWordLength !== undefined && nextWordLength !== null) {
+        return `已移出词库「${bankName}」，开始新一轮。`;
+    }
+    return `已移出词库「${bankName}」。`;
+}
+
+export function closedMessage(wasEnabled: boolean): string {
+    return wasEnabled ? "猜词已关闭。" : "本群还没开启猜词。";
+}
+
+export function notFoundBankMessage(bankName: string): string {
+    return `没有找到词库「${bankName}」。发 /猜词 词库 查看可用词库。`;
+}
+
+export function emptyBankMessage(bankName: string): string {
+    return `词库「${bankName}」是空的，不能开启。`;
+}
+
+export function bankNotJoinedMessage(bankName: string): string {
+    return `词库「${bankName}」还没有加入本群。`;
+}
+
+export function bankListText(
+    banks: readonly GuessWordBankListItem[],
+    enabled: boolean
+): string {
+    if (banks.length === 0) {
+        return NO_BANKS;
+    }
+    const rows = banks.map(
+        (bank) =>
+            `- ${bank.name}（${bank.wordCount} 词${
+                bank.joined ? "，已加入" : ""
+            }）`
+    );
+    return [
+        "可用词库：",
+        ...rows,
+        "",
+        `当前游戏：${enabled ? "开启" : "未开启"}`,
+    ].join("\n");
+}
+
+export function leaderboardEmptyText(scope: "daily" | "total"): string {
+    return scope === "daily" ? EMPTY_LEADERBOARD : EMPTY_TOTAL_LEADERBOARD;
+}
+
+function sanitizeName(name: string): string {
+    const cleaned = name.replaceAll(/[\r\n\t]+/gu, " ").trim();
+    return [...(cleaned === "" ? "群友" : cleaned)].slice(0, 20).join("");
+}
+
+function topEntries(
+    entries: readonly GuessWordLeaderboardEntry[]
+): readonly GuessWordLeaderboardEntry[] {
+    return entries.filter((entry) => entry.rank <= 10);
+}
+
+export function leaderboardMarkdown(
+    scope: "daily" | "total",
+    entries: readonly GuessWordLeaderboardEntry[]
+): string {
+    const title = scope === "daily" ? "日榜" : "总榜";
+    const rows = topEntries(entries).map(
+        (entry) =>
+            `${entry.rank}. ${sanitizeName(entry.userName)} — ${entry.score} 分`
+    );
+    return [`## ${title}`, "", ...rows].join("\n");
+}
+
+export function leaderboardPlain(
+    scope: "daily" | "total",
+    entries: readonly GuessWordLeaderboardEntry[]
+): string {
+    const title = scope === "daily" ? "日榜" : "总榜";
+    const rows = topEntries(entries).map(
+        (entry) =>
+            `${entry.rank}. ${sanitizeName(entry.userName)} — ${entry.score} 分`
+    );
+    return [`${title}`, ...rows].join("\n");
+}
+
+export type SendLeaderboardOptions = {
+    readonly session: CommandSession;
+    readonly scope: "daily" | "total";
+    readonly entries: readonly GuessWordLeaderboardEntry[];
+    readonly logger?: Logger;
+};
+
+/** 先发 Markdown；失败时降级纯文本。空榜直接发纯文本。 */
+export async function sendLeaderboard(
+    options: SendLeaderboardOptions
+): Promise<void> {
+    const { session, scope, entries, logger } = options;
+    if (entries.length === 0) {
+        await session.reply(leaderboardEmptyText(scope));
+        return;
+    }
+
+    try {
+        await session.reply(segment.markdown(leaderboardMarkdown(scope, entries)));
+        return;
+    } catch (error) {
+        logger?.warn(
+            "Failed to send guess-word leaderboard as Markdown; falling back to text.",
+            error instanceof Error ? error.message : String(error)
+        );
+    }
+    await session.reply(leaderboardPlain(scope, entries));
+}
