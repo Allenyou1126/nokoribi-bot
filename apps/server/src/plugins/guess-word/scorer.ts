@@ -1,26 +1,18 @@
-/* oxlint-disable max-lines, max-statements, max-classes-per-file, no-await-in-loop -- 评分器集中处理模型下载、分块推理与归一化，顺序下载/推理是刻意为之 */
+/* oxlint-disable max-lines, max-statements, max-classes-per-file, unicorn/require-post-message-target-origin -- 评分器客户端集中处理 worker 生命周期、消息与错误传播；Worker.postMessage 没有 targetOrigin */
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 
-import { Tokenizer } from "@huggingface/tokenizers";
 import type { Logger } from "log4js";
-import { InferenceSession, Tensor } from "onnxruntime-node";
 
 import { getConfigDir } from "@/libs/config";
 
-const MODEL_BASE_URL =
-    "https://huggingface.co/Xenova/bge-small-zh-v1.5/resolve/main";
+import type {
+    ScorerWorkerRequest,
+    ScorerWorkerResponse,
+} from "./scorer-protocol";
+
 const MODEL_DIR_NAME = "bge-small-zh-v1.5";
-const MODEL_FILES = [
-    { name: "model_int8.onnx", path: "onnx/model_int8.onnx" },
-    { name: "tokenizer.json", path: "tokenizer.json" },
-    { name: "tokenizer_config.json", path: "tokenizer_config.json" },
-] as const;
-const CLS_TOKEN_ID = 101;
-const SEP_TOKEN_ID = 102;
-const MAX_CONTENT_TOKENS = 510;
-const DOWNLOAD_TIMEOUT_MS = 180_000;
 
 export type GuessWordScorerState = "idle" | "loading" | "ready" | "failed";
 
@@ -30,25 +22,17 @@ export type GuessWordScorerOptions = {
     readonly logger?: Logger;
 };
 
+type PendingRequest = {
+    readonly resolve: (value: Float32Array | number) => void;
+    readonly reject: (error: Error) => void;
+};
+
 function resolveDefaultModelDir(): string {
     const fromEnv = process.env.GUESS_WORD_MODEL_DIR?.trim();
     if (fromEnv !== undefined && fromEnv !== "") {
         return fromEnv;
     }
     return path.join(getConfigDir(), "data", "models", MODEL_DIR_NAME);
-}
-
-function normalize(vector: Float32Array): Float32Array {
-    let sum = 0;
-    for (const value of vector) {
-        sum += value * value;
-    }
-    const length = Math.sqrt(sum) || 1;
-    const normalized = new Float32Array(vector.length);
-    for (let index = 0; index < vector.length; index += 1) {
-        normalized[index] = vector[index] / length;
-    }
-    return normalized;
 }
 
 function feedbackFor(score: number, wordLength: number): string | null {
@@ -69,21 +53,11 @@ function emojiFor(score: number): string {
     return "🔥";
 }
 
-function inputValuesFor(name: string, chunk: number[]): number[] | undefined {
-    switch (name) {
-        case "input_ids": {
-            return chunk;
-        }
-        case "attention_mask": {
-            return chunk.map(() => 1);
-        }
-        case "token_type_ids": {
-            return chunk.map(() => 0);
-        }
-        default: {
-            return undefined;
-        }
-    }
+function createWorkerUrl(): URL {
+    const workerFile = import.meta.url.endsWith(".ts")
+        ? "./scorer-worker.ts"
+        : "./scorer-worker.mjs";
+    return new URL(workerFile, import.meta.url);
 }
 
 /** 一轮的评分上下文：目标词向量与字数。 */
@@ -120,18 +94,20 @@ export class GuessWordRound {
 }
 
 /**
- * BGE-small 中文整句评分器。
+ * BGE-small 中文整句评分器的主线程客户端。
  *
- * 模型与 tokenizer 使用与 Python demo 相同的文件；首次缺失时下载到本地目录。
- * 初始化是显式的，插件可以在后台调用，避免阻塞 Bot 启动。
+ * 模型下载、tokenizer 与 ONNX 推理都在 `scorer-worker` 线程中执行，
+ * 避免同步原生 `session.run` 阻塞 Bot 的事件循环。
  */
 export class GuessWordScorer {
     readonly #modelDir: string;
     readonly #logger: Logger | undefined;
+    readonly #pending = new Map<number, PendingRequest>();
     #state: GuessWordScorerState = "idle";
     #initPromise: Promise<void> | undefined;
-    #tokenizer: Tokenizer | undefined;
-    #session: InferenceSession | undefined;
+    #worker: Worker | undefined;
+    #nextRequestId = 0;
+    #disposed = false;
 
     constructor(options: GuessWordScorerOptions = {}) {
         this.#modelDir = options.modelDir ?? resolveDefaultModelDir();
@@ -151,7 +127,7 @@ export class GuessWordScorer {
             return this.#initPromise;
         }
         this.#state = "loading";
-        const promise = this.#initializeOnce();
+        const promise = this.#startWorker();
         this.#initPromise = promise;
         return promise;
     }
@@ -179,13 +155,16 @@ export class GuessWordScorer {
         if (text.trim() === "") {
             return 0;
         }
-        const vector = await this.embed(text);
-        let dot = 0;
-        for (let index = 0; index < target.length; index += 1) {
-            dot += target[index] * vector[index];
+        await this.ensureReady();
+        const value = await this.#request({
+            type: "score",
+            text,
+            target,
+        });
+        if (typeof value !== "number") {
+            throw new TypeError("Guess word scorer worker returned a non-number.");
         }
-        const clipped = Math.max(-1, Math.min(1, dot));
-        return Math.round(clipped * 1000) / 10;
+        return value;
     }
 
     async embed(text: string): Promise<Float32Array> {
@@ -194,177 +173,172 @@ export class GuessWordScorer {
         if (trimmed === "") {
             throw new Error("Cannot embed empty text.");
         }
-        const tokenizer = this.#tokenizer;
-        const session = this.#session;
-        if (tokenizer === undefined || session === undefined) {
-            throw new Error("Guess word scorer is not initialized.");
-        }
-
-        const encoding = tokenizer.encode(trimmed, {
-            return_token_type_ids: true,
+        const value = await this.#request({
+            type: "embed",
+            text: trimmed,
         });
-        const hasSpecial =
-            encoding.ids[0] === CLS_TOKEN_ID &&
-            encoding.ids.at(-1) === SEP_TOKEN_ID;
-        const content = hasSpecial
-            ? encoding.ids.slice(1, -1)
-            : [...encoding.ids];
-        const chunks: number[][] = [];
-        for (
-            let offset = 0;
-            offset < content.length;
-            offset += MAX_CONTENT_TOKENS
-        ) {
-            const part = content.slice(offset, offset + MAX_CONTENT_TOKENS);
-            chunks.push(
-                hasSpecial ? [CLS_TOKEN_ID, ...part, SEP_TOKEN_ID] : part
-            );
+        if (!(value instanceof Float32Array)) {
+            throw new TypeError("Guess word scorer worker returned no vector.");
         }
-        if (chunks.length === 0) {
-            chunks.push([CLS_TOKEN_ID, SEP_TOKEN_ID]);
-        }
-
-        const vectors: Float32Array[] = [];
-        const weights: number[] = [];
-        for (const chunk of chunks) {
-            const vector = await this.#runChunk(chunk);
-            vectors.push(vector);
-            weights.push(
-                Math.max(
-                    1,
-                    chunk.length - (hasSpecial && chunk.length >= 2 ? 2 : 0)
-                )
-            );
-        }
-
-        const dimension = vectors[0].length;
-        const average = new Float32Array(dimension);
-        let totalWeight = 0;
-        for (let index = 0; index < vectors.length; index += 1) {
-            const weight = weights[index];
-            totalWeight += weight;
-            for (let offset = 0; offset < dimension; offset += 1) {
-                average[offset] += vectors[index][offset] * weight;
-            }
-        }
-        for (let index = 0; index < dimension; index += 1) {
-            average[index] /= totalWeight;
-        }
-        return normalize(average);
+        return value;
     }
 
-    async #load(): Promise<void> {
-        await this.#ensureModelFiles();
-        const tokenizerJson = JSON.parse(
-            await readFile(path.join(this.#modelDir, "tokenizer.json"), "utf8")
-        ) as object;
-        const tokenizerConfig = JSON.parse(
-            await readFile(
-                path.join(this.#modelDir, "tokenizer_config.json"),
-                "utf8"
-            )
-        ) as object;
-        this.#tokenizer = new Tokenizer(tokenizerJson, tokenizerConfig);
-
-        const session = await InferenceSession.create(
-            path.join(this.#modelDir, "model_int8.onnx"),
-            { intraOpNumThreads: 2, executionProviders: ["cpu"] }
-        );
-        for (const name of [
-            "input_ids",
-            "attention_mask",
-            "token_type_ids",
-        ]) {
-            if (!session.inputNames.includes(name)) {
-                throw new Error(`ONNX model is missing input "${name}".`);
-            }
+    /** 终止 worker；主要用于测试和关停。 */
+    async dispose(): Promise<void> {
+        this.#disposed = true;
+        const worker = this.#worker;
+        this.#worker = undefined;
+        for (const pending of this.#pending.values()) {
+            pending.reject(new Error("Guess word scorer was disposed."));
         }
-        this.#session = session;
+        this.#pending.clear();
+        this.#state = "idle";
+        if (worker !== undefined) {
+            await worker.terminate();
+        }
     }
 
-    async #initializeOnce(): Promise<void> {
+    async #startWorker(): Promise<void> {
+        let worker: Worker;
         try {
-            await this.#load();
-            this.#state = "ready";
-            this.#logger?.info("Guess word scorer ready.");
+            worker = new Worker(createWorkerUrl());
         } catch (error) {
             this.#state = "failed";
             this.#logger?.error(
-                "Failed to initialize guess word scorer.",
+                "Failed to start guess word scorer worker.",
                 error instanceof Error ? error.message : String(error)
             );
             throw error;
         }
-    }
+        this.#worker = worker;
+        worker.unref();
 
-    async #ensureModelFiles(): Promise<void> {
-        await mkdir(this.#modelDir, { recursive: true });
-        for (const file of MODEL_FILES) {
-            const target = path.join(this.#modelDir, file.name);
-            try {
-                await readFile(target);
-                continue;
-            } catch {
-                // Missing file: download below.
-            }
-
-            const url = `${MODEL_BASE_URL}/${file.path}`;
-            this.#logger?.info(`Downloading guess word model file: ${url}`);
-            const response = await fetch(url, {
-                signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        try {
+            await new Promise<void>((resolve, reject) => {
+                let settled = false;
+                worker.on("message", (message: ScorerWorkerResponse) => {
+                    if (!settled) {
+                        if (message.type === "ready") {
+                            settled = true;
+                            resolve();
+                            return;
+                        }
+                        if (message.type === "init-error") {
+                            settled = true;
+                            reject(new Error(message.message));
+                            return;
+                        }
+                    }
+                    this.#handleMessage(message);
+                });
+                worker.on("error", (error: Error) => {
+                    if (!settled) {
+                        settled = true;
+                        reject(error);
+                    }
+                    this.#fail(error);
+                });
+                worker.on("exit", (code: number) => {
+                    if (this.#disposed) {
+                        return;
+                    }
+                    const error = new Error(
+                        `Guess word scorer worker exited with code ${code}.`
+                    );
+                    if (!settled) {
+                        settled = true;
+                        reject(error);
+                    }
+                    this.#fail(error);
+                });
+                worker.postMessage({
+                    type: "init",
+                    modelDir: this.#modelDir,
+                } satisfies ScorerWorkerRequest);
             });
-            if (!response.ok) {
-                throw new Error(
-                    `Failed to download ${file.name}: HTTP ${response.status}`
+        } catch (error) {
+            if (this.#state !== "failed") {
+                this.#state = "failed";
+                this.#logger?.error(
+                    "Failed to initialize guess word scorer worker.",
+                    error instanceof Error ? error.message : String(error)
                 );
             }
-            const buffer = Buffer.from(await response.arrayBuffer());
-            if (buffer.byteLength === 0) {
-                throw new Error(`Downloaded ${file.name} is empty.`);
+            await worker.terminate();
+            throw error;
+        }
+
+        this.#state = "ready";
+        this.#logger?.info("Guess word scorer worker ready.");
+    }
+
+    #handleMessage(message: ScorerWorkerResponse): void {
+        if (message.type === "result") {
+            const pending = this.#pending.get(message.id);
+            if (pending !== undefined) {
+                this.#pending.delete(message.id);
+                pending.resolve(message.value);
             }
-            const temporary = `${target}.tmp`;
-            await writeFile(temporary, buffer);
-            await rename(temporary, target);
+            return;
+        }
+        if (message.type === "failure") {
+            const pending = this.#pending.get(message.id);
+            if (pending !== undefined) {
+                this.#pending.delete(message.id);
+                pending.reject(new Error(message.message));
+            }
         }
     }
 
-    async #runChunk(chunk: number[]): Promise<Float32Array> {
-        const session = this.#session;
-        if (session === undefined) {
-            throw new Error("Guess word scorer is not initialized.");
+    #fail(error: Error): void {
+        if (this.#disposed || this.#state === "failed") {
+            return;
         }
-        const feeds: Record<string, Tensor> = {};
-        for (const name of session.inputNames) {
-            const values = inputValuesFor(name, chunk);
-            if (values === undefined) {
-                throw new Error(`Unsupported ONNX input "${name}".`);
-            }
-            feeds[name] = new Tensor(
-                "int64",
-                BigInt64Array.from(values, BigInt),
-                [1, values.length]
-            );
+        this.#state = "failed";
+        this.#logger?.error(
+            "Guess word scorer worker failed.",
+            error.message
+        );
+        for (const pending of this.#pending.values()) {
+            pending.reject(error);
         }
+        this.#pending.clear();
+        void this.#worker?.terminate();
+    }
 
-        const output = await session.run(feeds);
-        const tensor = output[session.outputNames[0]];
-        if (tensor === undefined) {
-            throw new Error("ONNX model returned no output.");
-        }
-        const dimensions = tensor.dims;
-        if (dimensions.length !== 3) {
-            throw new Error(
-                `Unexpected ONNX output shape: [${dimensions.join(", ")}]`
+    #request(
+        request:
+            | { readonly type: "embed"; readonly text: string }
+            | {
+                  readonly type: "score";
+                  readonly text: string;
+                  readonly target: Float32Array;
+              }
+    ): Promise<Float32Array | number> {
+        const worker = this.#worker;
+        if (worker === undefined || this.#state !== "ready") {
+            return Promise.reject(
+                new Error("Guess word scorer is not available.")
             );
         }
-        // oxlint-disable-next-line prefer-destructuring -- ONNX 输出形状固定为 [batch, seq, hidden]
-        const dimension = dimensions[2];
-        const data = tensor.data as Float32Array;
-        const vector = new Float32Array(dimension);
-        for (let index = 0; index < dimension; index += 1) {
-            vector[index] = data[index];
-        }
-        return normalize(vector);
+        this.#nextRequestId += 1;
+        const id = this.#nextRequestId;
+        return new Promise<Float32Array | number>((resolve, reject) => {
+            this.#pending.set(id, { resolve, reject });
+            try {
+                worker.postMessage({
+                    ...request,
+                    id,
+                } satisfies ScorerWorkerRequest);
+            } catch (error) {
+                this.#pending.delete(id);
+                reject(
+                    error instanceof Error
+                        ? error
+                        : new Error(String(error))
+                );
+            }
+        });
     }
 }
 

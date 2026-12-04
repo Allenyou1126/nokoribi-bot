@@ -92,9 +92,28 @@ async function main(): Promise<void> {
     );
     assert.equal(tier(longScore), "eye");
 
+    let maxGap = 0;
+    let lastTick = performance.now();
+    const lagTimer = setInterval(() => {
+        const now = performance.now();
+        maxGap = Math.max(maxGap, now - lastTick);
+        lastTick = now;
+    }, 1);
+    try {
+        await longRound.score(LONG_TEXT);
+    } finally {
+        clearInterval(lagTimer);
+    }
+    console.log(`Event loop max gap during long score: ${maxGap.toFixed(1)}ms`);
+    assert.ok(
+        maxGap < 25,
+        `Scoring blocked the event loop for ${maxGap.toFixed(1)}ms`
+    );
+
     const again = await scorer.newRound("苹果");
     assert.equal(await again.score("苹果"), 100);
 
+    await scorer.dispose();
     console.log("guess-word model smoke test passed");
 }
 

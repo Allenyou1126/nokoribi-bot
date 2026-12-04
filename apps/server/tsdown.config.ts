@@ -1,7 +1,11 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-    entry: ["src/main.ts", "src/plugins/*/index.ts"],
+    entry: [
+        "src/main.ts",
+        "src/plugins/*/index.ts",
+        "src/plugins/guess-word/scorer-worker.ts",
+    ],
     unbundle: true,
     root: "src",
     minify: true,
