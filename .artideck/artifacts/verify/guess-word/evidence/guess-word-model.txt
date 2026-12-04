@@ -1,4 +1,4 @@
 $ tsx scripts/guess-word-model-smoke.ts
 Guess word scorer worker ready.
-Event loop max gap during long score: 3.7ms
+Event loop max gap during long score: 1.4ms
 guess-word model smoke test passed
