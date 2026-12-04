@@ -95,6 +95,7 @@
             pkgs.runCommand "nokoribi-bot-module-eval"
               {
                 configFile = sample.config.environment.etc."nokoribi-bot/nokoribi.config.json".source;
+                configModule = "${package}/lib/nokoribi-bot/apps/server/dist/libs/config.mjs";
                 serviceConfig = pkgs.writeText "nokoribi-bot-service.json" (
                   builtins.toJSON sample.config.systemd.services.nokoribi-bot.serviceConfig
                 );
@@ -106,6 +107,8 @@
                 );
               }
               ''
+                ${pkgs.nodejs_24}/bin/node ${./nix/check-config.mjs} \
+                  "$configModule" "$configFile"
                 grep -q '"appId": "123456789"' "$configFile"
                 grep -q '"tokenTtlDays": 90' "$configFile"
                 grep -q '"test":' "$configFile"

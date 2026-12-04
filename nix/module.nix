@@ -15,6 +15,8 @@ let
 
   cfg = config.services.nokoribi-bot;
 
+  # Keep every key in sync with ConfigSchema; checks.module-eval imports the
+  # built config module and fails when these generated keys drift.
   configFile = (pkgs.formats.json { }).generate "nokoribi.config.json" {
     inherit (cfg) logLevel;
     server = {

@@ -35,13 +35,14 @@
 Nix：
 
 - `nix build .#nokoribi-bot` — 构建包含 Dashboard 与生产依赖的包
-- `nix flake check` — 包冒烟与 NixOS 模块求值检查
+- `nix flake check` — 包冒烟、NixOS 模块求值，以及模块生成配置与 `ConfigSchema` 的键同步检查
 - `nix fmt flake.nix nix/*.nix` — 使用 nixfmt 格式化 Nix 文件
 
 ## 结构
 
 - `flake.nix`：导出 `packages`、`overlays`、`nixosModules`、`checks` 与 `formatter`
 - `nix/source.nix` / `nix/deps.nix` / `nix/package.nix`：源码过滤、pnpm store 固定与包构建
+- `nix/check-config.mjs`：`nix flake check` 导入构建产物中的 `ConfigSchema`，校验模块生成的配置键与 schema 一致
 - `nix/module.nix`：`services.nokoribi-bot` NixOS 模块；配置写入 `/etc/nokoribi-bot/nokoribi.config.json`，服务工作目录为 `dataDir`
 - `apps/server/`：Hono 服务端，入口 `src/main.ts`
 - `apps/server/src/app.ts`：组装中间件、`/api` 路由与 Dashboard 静态资源

@@ -6,7 +6,8 @@ import { z } from "zod";
 const CONFIG_FILE = "nokoribi.config.json";
 const ENV_TEMPLATE_PATTERN = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/gu;
 
-const ConfigSchema = z.object({
+/** 配置 schema；NixOS 模块的配置同步检查会导入它。 */
+export const ConfigSchema = z.object({
     logLevel: z
         .enum(["error", "warn", "info", "debug"])
         .describe("Minimum log level print to console")

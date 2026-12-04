@@ -115,6 +115,10 @@ pnpm build:server
 
 当前支持 `x86_64-linux` 与 `aarch64-linux`。
 
+`nix flake check` 会导入构建产物里的 `ConfigSchema`，校验 NixOS 模块生成的
+`nokoribi.config.json` 与仓库配置 schema 的键完全一致；配置 schema 变更后
+如果模块没有同步更新，检查会失败。
+
 ### 构建与运行
 
 ```bash
@@ -231,9 +235,14 @@ cp nokoribi.config.json.example nokoribi.config.json
     "database": {
         "file": "${NOKORIBI_DB_FILE:-./data/nokoribi.db}"
     },
+    "qq": {
+        "appId": "${NOKORIBI_QQ_APP_ID}",
+        "appSecret": "${NOKORIBI_QQ_APP_SECRET}"
+    },
     "auth": {
         "tokenTtlDays": 90
-    }
+    },
+    "plugins": {}
 }
 ```
 
@@ -243,6 +252,7 @@ cp nokoribi.config.json.example nokoribi.config.json
 - `server.listen`：监听地址，默认 `0.0.0.0`
 - `server.port`：监听端口，默认 `15156`
 - `database.file`：SQLite 文件路径，默认 `./data/nokoribi.db`；相对路径相对配置文件目录解析，`:memory:` 表示内存数据库
+- `qq.appId` / `qq.appSecret`：QQ 官方 Bot 凭据，必填；可用环境变量模板提供
 - `auth.tokenTtlDays`：API Token 有效期（天），默认 `90`；`0` 表示永久
 - `plugins`：按插件 id 保存的配置对象，默认 `{}`，预留给后续插件配置
 
