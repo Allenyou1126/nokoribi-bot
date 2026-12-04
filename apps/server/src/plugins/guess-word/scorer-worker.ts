@@ -7,6 +7,8 @@ import { parentPort } from "node:worker_threads";
 import { Tokenizer } from "@huggingface/tokenizers";
 import { InferenceSession, Tensor } from "onnxruntime-node";
 
+import { zip } from "@/utils/zip-iterator";
+
 import type {
     ScorerWorkerRequest,
     ScorerWorkerResponse,
@@ -109,10 +111,7 @@ function initialize(modelDir: string): Promise<void> {
             await readFile(path.join(modelDir, "tokenizer.json"), "utf8")
         ) as object;
         const tokenizerConfig = JSON.parse(
-            await readFile(
-                path.join(modelDir, "tokenizer_config.json"),
-                "utf8"
-            )
+            await readFile(path.join(modelDir, "tokenizer_config.json"), "utf8")
         ) as object;
         tokenizer = new Tokenizer(tokenizerJson, tokenizerConfig);
 
@@ -120,11 +119,7 @@ function initialize(modelDir: string): Promise<void> {
             path.join(modelDir, "model_int8.onnx"),
             { intraOpNumThreads: 2, executionProviders: ["cpu"] }
         );
-        for (const name of [
-            "input_ids",
-            "attention_mask",
-            "token_type_ids",
-        ]) {
+        for (const name of ["input_ids", "attention_mask", "token_type_ids"]) {
             if (!inferenceSession.inputNames.includes(name)) {
                 throw new Error(`ONNX model is missing input "${name}".`);
             }
@@ -161,11 +156,10 @@ async function runChunk(chunk: number[]): Promise<Float32Array> {
         if (values === undefined) {
             throw new Error(`Unsupported ONNX input "${name}".`);
         }
-        feeds[name] = new Tensor(
-            "int64",
-            BigInt64Array.from(values, BigInt),
-            [1, values.length]
-        );
+        feeds[name] = new Tensor("int64", BigInt64Array.from(values, BigInt), [
+            1,
+            values.length,
+        ]);
     }
 
     const output = await session.run(feeds);
@@ -213,9 +207,7 @@ async function embed(text: string): Promise<Float32Array> {
         offset += MAX_CONTENT_TOKENS
     ) {
         const part = content.slice(offset, offset + MAX_CONTENT_TOKENS);
-        chunks.push(
-            hasSpecial ? [CLS_TOKEN_ID, ...part, SEP_TOKEN_ID] : part
-        );
+        chunks.push(hasSpecial ? [CLS_TOKEN_ID, ...part, SEP_TOKEN_ID] : part);
     }
     if (chunks.length === 0) {
         chunks.push([CLS_TOKEN_ID, SEP_TOKEN_ID]);
@@ -250,15 +242,23 @@ async function embed(text: string): Promise<Float32Array> {
     return normalize(average);
 }
 
-function score(text: string, target: Float32Array): Promise<number> {
-    return embed(text).then((vector) => {
-        let dot = 0;
-        for (let index = 0; index < target.length; index += 1) {
-            dot += target[index] * vector[index];
-        }
-        const clipped = Math.max(-1, Math.min(1, dot));
-        return Math.round(clipped * 1000) / 10;
-    });
+async function score(text: string, target: Float32Array): Promise<number> {
+    const textVec = await embed(text);
+    const dot = [...zip(target, textVec)]
+        .map(([a, b]) => (a ?? 0) * (b ?? 0))
+        .reduce((prev, cur) => prev + cur);
+    const targetVecLength = Math.sqrt(
+        target.map((v) => v * v).reduce((prev, cur) => prev + cur)
+    );
+    const textVecLength = Math.sqrt(
+        textVec.map((v) => v * v).reduce((prev, cur) => prev + cur)
+    );
+    const denom = targetVecLength * textVecLength;
+    if (denom === 0) {
+        return 0;
+    }
+    const clipped = (Math.max(-1, Math.min(1, dot / denom)) + 1) / 2;
+    return Math.round(clipped * 1000) / 10;
 }
 
 async function handle(message: ScorerWorkerRequest): Promise<void> {
