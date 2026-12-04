@@ -36,7 +36,7 @@ function resolveDefaultModelDir(): string {
 }
 
 function feedbackFor(score: number, wordLength: number): string | null {
-    if (score < 40) {
+    if (score < 50) {
         return null;
     }
     const emoji = emojiFor(score);
@@ -44,10 +44,10 @@ function feedbackFor(score: number, wordLength: number): string | null {
 }
 
 function emojiFor(score: number): string {
-    if (score < 50) {
+    if (score < 60) {
         return "👀";
     }
-    if (score < 60) {
+    if (score < 70) {
         return "💡";
     }
     return "🔥";
@@ -68,11 +68,7 @@ export class GuessWordRound {
     readonly #scorer: GuessWordScorer;
     readonly #target: Float32Array;
 
-    constructor(
-        scorer: GuessWordScorer,
-        word: string,
-        target: Float32Array
-    ) {
+    constructor(scorer: GuessWordScorer, word: string, target: Float32Array) {
         this.#scorer = scorer;
         this.word = word;
         this.wordLength = [...word].length;
@@ -162,7 +158,9 @@ export class GuessWordScorer {
             target,
         });
         if (typeof value !== "number") {
-            throw new TypeError("Guess word scorer worker returned a non-number.");
+            throw new TypeError(
+                "Guess word scorer worker returned a non-number."
+            );
         }
         return value;
     }
@@ -295,10 +293,7 @@ export class GuessWordScorer {
             return;
         }
         this.#state = "failed";
-        this.#logger?.error(
-            "Guess word scorer worker failed.",
-            error.message
-        );
+        this.#logger?.error("Guess word scorer worker failed.", error.message);
         for (const pending of this.#pending.values()) {
             pending.reject(error);
         }
@@ -333,9 +328,7 @@ export class GuessWordScorer {
             } catch (error) {
                 this.#pending.delete(id);
                 reject(
-                    error instanceof Error
-                        ? error
-                        : new Error(String(error))
+                    error instanceof Error ? error : new Error(String(error))
                 );
             }
         });
