@@ -10,13 +10,13 @@
 
 UI 门禁：画板已选定表格列表 + 弹窗双栏编辑器；Dashboard 按这两个 board 实现。
 
-实现设计覆盖：玩法与三档线索、默认关闭与多词库并集、`/猜词` 开启/关闭/加库/移库、`guess-word` 角色与词库后台、数据表、Node 评分器与模型下载、per-group mutation 队列、结算幂等、Markdown 榜单、旧 keyword-bomb 清理、Nix 依赖与验证步骤。
+实现设计覆盖：玩法与三档线索、默认关闭与多词库并集、`/猜词` 开启/关闭/跳过/加库/移库、每轮参与提示与引用回复、`guess-word` 角色与词库后台、数据表、Node 评分器与模型下载、per-group mutation 队列、结算幂等、Markdown 榜单、旧 keyword-bomb 清理、Nix 依赖与验证步骤。
 
 ## 实现结论
 
-- 实现提交：`acd5e63` 数据层、`94806f2` 评分器、`16c8a27` 游戏状态/结算、`b5670c0` 群命令/监听、`68d4570` 词库 API、`4aa8475` 清理旧 keyword-bomb、`6dfed9d` Dashboard、`2b83b60` 评审修复；Nix 依赖哈希已重新固定。
-- 验证通过：`pnpm typecheck`、`pnpm lint`、`pnpm build`、`test:auth`、`test:guess-word`、`test:guess-word-api`、`test:guess-word-model`（含 1.4ms 事件循环断言）、`test:join-approval`、`nix build --no-link .#nokoribi-bot`、`nix flake check`。
+- 实现提交：`acd5e63` 数据层、`94806f2` 评分器、`16c8a27` 游戏状态/结算、`b5670c0` 群命令/监听、`68d4570` 词库 API、`4aa8475` 清理旧 keyword-bomb、`6dfed9d` Dashboard、`2b83b60` 评审修复、`8073d94` 评分器 worker 化、`4958daf` 跳过/参与提示/引用回复；Nix 依赖哈希已重新固定。
+- 验证通过：`pnpm typecheck`、`pnpm lint`、`pnpm build`、`test:auth`、`test:guess-word`、`test:guess-word-api`、`test:guess-word-model`（含 3.7ms 事件循环断言）、`test:join-approval`、`nix build --no-link .#nokoribi-bot`、`nix flake check`。
 - Dashboard 已按 1280/390、浅色/深色核对列表、双栏编辑器、导入、删除确认与角色门槛。
-- 偏离：`onnxruntime-node` postinstall 用 `pnpm-workspace.yaml` 的 `allowBuilds: onnxruntime-node: false` 关闭；旧 `keyword_bomb_*` 表保留但不注册，旧插件/API/页面删除；评分器在 `worker_threads` 中运行，避免同步 ONNX 推理阻塞主循环。
+- 偏离：`onnxruntime-node` postinstall 用 `pnpm-workspace.yaml` 的 `allowBuilds: onnxruntime-node: false` 关闭；旧 `keyword_bomb_*` 表保留但不注册，旧插件/API/页面删除；评分器在 `worker_threads` 中运行，避免同步 ONNX 推理阻塞主循环；群消息回复统一引用触发消息。
 - 未在真实平台验证：QQ 群全量普通消息推送、Markdown 榜单在 QQ 真机的渲染、生产首次模型下载；Nix 包已构建但未做 NixOS 部署运行。
 

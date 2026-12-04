@@ -12,7 +12,7 @@
   <ul id="nMuxHejQ">
     <li>每个群默认关闭；群主/管理员可用 <code>/猜词</code> 开启、关闭、加入/移出词库。</li>
     <li>一个群可同时加入多个词库，抽词池是这些库的并集；分数按群累计，不按库拆。</li>
-    <li>普通聊天按 BGE-small 整句相似度给 40/50/60 三档线索；直接发词或 <code>@机器人 猜 候选词</code> 算猜中。</li>
+    <li>普通聊天按 BGE-small 整句相似度给 40/50/60 三档线索；直接发词或 <code>@机器人 /提交猜词 候选词</code> 算猜中。</li>
     <li>首个猜中者 +1 分，立即换下一轮；日榜/总榜按群隔离，日榜按北京时间。</li>
     <li>Dashboard 提供全局词库的新建、编辑、导入、删除；支持导入现有的 <code>word-bank.json</code>。</li>
     <li>重启后静默恢复每群开关、已加入词库、当前轮和积分。</li>
@@ -38,10 +38,10 @@
   </ul>
   <h2 id="w2mlpS17">已定决策</h2>
   <ul id="f6Gzharg">
-    <li><b>玩法（你的设计稿）：</b>隐藏词、整句相似度、40/50/60 三档、直接发词或 @猜、首个猜中 +1 并换词、@查询、每群独立、北京时间日榜、重启恢复、跳过机器人/图片/表情。</li>
+    <li><b>玩法（你的设计稿）：</b>隐藏词、整句相似度、40/50/60 三档、直接发词或 /提交猜词、首个猜中 +1 并换词、@猜词分数/猜词字数/提交猜词、每群独立、北京时间日榜、重启恢复、跳过机器人/图片/表情。</li>
     <li><b>生效范围（你）：</b>默认对群关闭，群主/管理员打开后才玩。</li>
     <li><b>多词库（你）：</b>全局可建多个词库；一个群可同时开关多个；抽词取并集；分数按群累计。</li>
-    <li><b>群命令（你）：</b><code>/猜词 开启</code>、<code>/猜词 关闭</code>、<code>/猜词 词库</code>；逐库加入/移出 + 游戏总开关，关闭保留词库集合。</li>
+    <li><b>群命令（你）：</b><code>/猜词 开启</code>、<code>/猜词 关闭</code>、<code>/猜词 跳过</code>、<code>/猜词 词库</code>；逐库加入/移出 + 游戏总开关，关闭保留词库集合。</li>
     <li><b>开关与换库（你）：</b>关闭丢弃当前轮；加入/移出词库立即结束当前轮、从新并集开新轮。</li>
     <li><b>榜单入口（你）：</b>只在群里，用 <code>/猜词 日榜</code>、<code>/猜词 总榜</code>；不注册 <code>@机器人 日榜/总榜</code>。</li>
     <li><b>词库可见性（你）：</b><code>/猜词 词库</code> 所有群友可看。</li>
@@ -57,9 +57,9 @@
   <h2 id="G7iaI_si">玩法规则</h2>
   <h3 id="G76uiYrH">一轮怎么玩</h3>
   <ol id="xc-wvRLH">
-    <li>群主/管理员用 <code>/猜词 开启 词库名</code> 加入至少一个词库并开启游戏；机器人从已加入词库的并集里随机选一个隐藏词，静默开局，只回复开启命令。</li>
+    <li>群主/管理员用 <code>/猜词 开启 词库名</code> 加入至少一个词库并开启游戏；机器人从已加入词库的并集里随机选一个隐藏词，回复开启/加库等触发消息，并带参与方式提示；不主动刷屏。</li>
     <li>群友照常聊天。每条普通消息与隐藏词做整句相似度；低于 40 不回；40–49.9 回复 <code>👀40.0分👀（答案是3个字）</code>；50–59.9 用 💡；60+ 用 🔥。回复原消息，一条消息最多一个提示。</li>
-    <li>消息 trim 后完全等于隐藏词，或 <code>@机器人 猜 候选词</code>，算猜中；第一个猜中的人 +1 分，立即换下一轮。</li>
+    <li>消息 trim 后完全等于隐藏词，或 <code>@机器人 /提交猜词 候选词</code>，算猜中；第一个猜中的人 +1 分，立即换下一轮。</li>
     <li>猜中回复总是公布本轮答案与新轮字数：<code>猜对了，+1 分！本轮答案是「苹果」，下一轮答案是 2 个字。</code></li>
     <li>显式 @ 猜错回复「没猜中，再试试。」；普通消息猜错不额外回复，只按分数给线索或静默。</li>
     <li>机器人自己的回复、纯图片、纯表情、空文本、命令消息不参与评分。</li>
@@ -75,9 +75,9 @@
   </ul>
   <h3 id="H53us4O2">查询与猜词优先级</h3>
   <ul id="rt6fJ9Bq">
-    <li><code>/猜词 日榜</code>、<code>/猜词 总榜</code>、<code>@机器人 分数</code>、<code>@机器人 字数</code>、<code>@机器人 猜 候选词</code> 是查询/显式猜词，优先于普通消息判定。</li>
-    <li>想猜的词本身是「分数」「字数」「日榜」「总榜」时，用 <code>@机器人 猜 分数</code> 或直接发 <code>分数</code>（不带 @）；不带 @ 的普通消息按隐藏词判定。</li>
-    <li>隐藏词也允许是这些命令词；命令优先，必要时用 <code>猜</code> 前缀。</li>
+    <li><code>/猜词 日榜</code>、<code>/猜词 总榜</code>、<code>@机器人 猜词分数</code>、<code>@机器人 猜词字数</code>、<code>@机器人 /提交猜词 候选词</code> 是查询/显式猜词，优先于普通消息判定；<code>/猜词 跳过</code> 是群主/管理员操作，不积分。</li>
+    <li>想猜的词本身是「分数」「字数」「日榜」「总榜」时，用 <code>@机器人 /提交猜词 分数</code> 或直接发 <code>分数</code>（不带 @）；不带 @ 的普通消息按隐藏词判定。</li>
+    <li>隐藏词也允许是这些命令词；命令优先，必要时用 <code>提交猜词</code> 前缀。</li>
   </ul>
   <h3 id="mZV2mMOs">时间、轮次与恢复</h3>
   <ul id="zSRTH8mV">
@@ -135,6 +135,17 @@
     </tr>
     <tr>
       <td>
+        <p><code>/猜词 跳过</code></p>
+      </td>
+      <td>
+        <p>群主/管理员</p>
+      </td>
+      <td>
+        <p>跳过当前轮并公布答案，不积分；从并集开下一轮，池空则暂停。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
         <p><code>/猜词 开启</code></p>
       </td>
       <td>
@@ -168,7 +179,7 @@
     </tr>
     <tr>
       <td>
-        <p><code>@机器人 分数</code></p>
+        <p><code>@机器人 猜词分数</code></p>
       </td>
       <td>
         <p>所有群友</p>
@@ -179,7 +190,7 @@
     </tr>
     <tr>
       <td>
-        <p><code>@机器人 字数</code></p>
+        <p><code>@机器人 猜词字数</code></p>
       </td>
       <td>
         <p>所有群友</p>
@@ -190,7 +201,7 @@
     </tr>
     <tr>
       <td>
-        <p><code>@机器人 猜 候选词</code></p>
+        <p><code>@机器人 /提交猜词 候选词</code></p>
       </td>
       <td>
         <p>所有群友</p>
@@ -200,25 +211,30 @@
       </td>
     </tr>
   </table>
-  <p id="dK9JwzUt"><b>斜杠约定：</b><code>/猜词</code> 是斜杠命令，群内以 <code>/猜词</code> 开头；<code>@机器人 猜词 ...</code> 不算管理命令，回复提示使用 <code>/猜词</code>。排行榜不注册 <code>@机器人 日榜/总榜</code>；<code>分数/字数/猜</code> 保持 @ 形式。</p>
+  <p id="dK9JwzUt"><b>斜杠约定：</b><code>/猜词</code> 是斜杠命令，群内以 <code>/猜词</code> 开头；<code>@机器人 /提交猜词 ...</code> 不算管理命令，回复提示使用 <code>/猜词</code>。排行榜不注册 <code>@机器人 日榜/总榜</code>；<code>猜词分数/猜词字数/提交猜词</code> 保持 @ 形式。</p>
   <p id="VndMPgAA"><b>权限：</b>群主/管理员判断复用 <code>sender.permissions</code> 里的 <code>owner</code>/<code>admin</code>；非群聊回复「该命令只能在群聊中使用。」</p>
+  <h3 id="quote-contract">每轮公告与引用</h3>
+  <p id="cCNVXPEd">开启、加库、移库、胜利、跳过以及没有当前轮时的懒启动，都是新轮公告，必须包含参与方式提示。所有由群消息触发的回复（线索、猜错、胜利、跳过、查询、榜单）在发送时都用事件的 <code>message_id</code> 与 <code>msg_idx</code> 生成 QQ 引用回复；没有 <code>msg_idx</code> 的旧事件退化为普通回复。机器人主动发起的公告如果来自某条触发消息，也引用该消息。</p>
   <h3 id="3821UftY">固定文案</h3>
   <ul id="Slr9BiMy">
     <li>提示：<code>{emoji}{score.toFixed(1)}分{emoji}（答案是{length}个字）</code>，emoji 按分数档：👀 / 💡 / 🔥。</li>
-    <li>胜利：<code>猜对了，+1 分！本轮答案是「{旧词}」，下一轮答案是{N}个字。</code>；下一轮无法开始（池空/库被删）时：<code>猜对了，+1 分！本轮答案是「{旧词}」。词库为空，游戏已暂停。</code></li>
+    <li>胜利：<code>猜对了，+1 分！本轮答案是「{旧词}」，下一轮答案是{N}个字。</code>，后接参与方式提示；下一轮无法开始（池空/库被删）时：<code>猜对了，+1 分！本轮答案是「{旧词}」。词库为空，游戏已暂停。</code>
+    </li>
+    <li>跳过：<code>已跳过本轮。本轮答案是「{旧词}」，下一轮答案是{N}个字。</code>，后接参与方式提示；池空时：<code>已跳过本轮。本轮答案是「{旧词}」。词库为空，游戏已暂停。</code></li>
+    <li>参与方式：<code>参与方式：直接发词，或 @机器人 /提交猜词 候选词；普通聊天越接近，提示分越高。</code> 开启/加库/移库/胜利/跳过/懒启动的轮次公告都包含它。</li>
     <li>@猜错：<code>没猜中，再试试。</code></li>
     <li>未开启：<code>本群还没开启猜词。群主/管理员可以用 /猜词 开启 词库名 开启。</code></li>
     <li>无管理权限：<code>只有群主或管理员可以操作猜词。</code></li>
-    <li>开启成功：<code>已开启猜词，使用词库「{名称}」。</code>；加入：<code>已加入词库「{名称}」，开始新一轮。</code>；移出：<code>已移出词库「{名称}」，开始新一轮。</code>；关闭：<code>猜词已关闭。</code></li>
+    <li>开启成功：<code>已开启猜词，使用已加入的 {N} 个词库。本轮答案是{M}个字。</code>；加入：<code>已加入词库「{名称}」，开始新一轮，答案是{M}个字。</code>；移出：<code>已移出词库「{名称}」，开始新一轮，答案是{M}个字。</code>；关闭：<code>猜词已关闭。</code></li>
     <li>无词库：<code>后台还没有词库，请先在 Dashboard 添加或导入。</code></li>
     <li>词库不存在：<code>没有找到词库「{名称}」。发 /猜词 词库 查看可用词库。</code></li>
     <li>空词库：<code>词库「{名称}」是空的，不能开启。</code></li>
     <li>集合为空时开启：<code>本群还没有加入词库。用 /猜词 开启 词库名 先加入一个。</code></li>
-    <li>用法：<code>用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 词库 · /猜词 日榜 · /猜词 总榜</code></li>
+    <li>用法：<code>用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 日榜 · /猜词 总榜</code></li>
     <li>分数：<code>你今天 {today} 分，累计 {total} 分。</code></li>
     <li>日榜空：<code>今天还没人猜中。</code>；总榜空：<code>还没有人猜中过。</code></li>
     <li>字数：<code>本轮词语有 {N} 个字。</code>；未开启/无当前轮：<code>本群现在没有正在进行的猜词。</code></li>
-    <li>猜空参数：<code>用法：@机器人 猜 你猜的词</code>。</li>
+    <li>猜空参数：<code>用法：@机器人 /提交猜词 你猜的词</code>。</li>
   </ul>
   <h2 id="GRTqJ1iv">数据模型</h2>
   <p id="BSgsur-7">新增 schema <code>guess-word</code>，一个迁移 <code>001_create_guess_word_tables</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
@@ -371,7 +387,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <ol id="Tv04FACN">
     <li><code>message.group</code> 到达；空文本/纯媒体跳过；<code>message_id</code> 进程内 LRU 去重（容量 2000）。</li>
     <li>文本以 <code>/</code> 开头：交给 command-dispatcher；监听器不处理。</li>
-    <li><code>sub_type === &quot;at&quot;</code>：若 <code>cmd.match(text)</code> 命中已注册命令（分数/字数/猜），返回让 dispatcher 处理；否则按 @ 猜词处理。</li>
+    <li><code>sub_type === &quot;at&quot;</code>：若 <code>cmd.match(text)</code> 命中已注册命令（猜词分数/猜词字数/提交猜词），返回让 dispatcher 处理；否则按 @ 猜词处理。</li>
     <li>普通消息：trim 后等于当前词则立即结算猜中；否则交给评分器，完成后按 round id 校验再回线索。</li>
     <li>群未开启：普通消息不评分；查询仍可用（分数/日榜/总榜查历史；字数/猜提示未开启）。</li>
   </ol>
@@ -425,7 +441,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
       <p><code>nix build --no-link .#nokoribi-bot</code>、<code>nix flake check</code>；确认 onnxruntime 原生库可用、服务能启动。</p>
     </step>
     <step id="s_lj5tc8ea" title="真实 QQ">
-      <p>测试群确认 <code>/猜词</code> 开启/关闭/加库/移库权限、@ 分数/字数/猜、三档线索、Markdown 日榜/总榜、重启恢复、全量群消息接收。</p>
+      <p>测试群确认 <code>/猜词</code> 开启/关闭/加库/移库权限、@ 猜词分数/猜词字数/提交猜词、三档线索、Markdown 日榜/总榜、重启恢复、全量群消息接收。</p>
     </step>
   </steps>
   <h2 id="2JS5ZV20">风险</h2>
@@ -522,11 +538,11 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <p id="tf81lvBX">设计已于 2026-12-04 19:26 批准（<code>approve</code>）。spec 指针、服务端/API、旧插件清理与 Dashboard UI 已按本设计实现；实现结论见下。</p>
   <h2 id="impl">实现结论</h2>
   <p id="Dxk7pR9D"><ref verify="guess-word" to="ObWmv1ElHhgVk3disCuPC" /> 实现提交与验证证据见验证报告。</p>
-  <p id="kQWGJiVX">实现提交：<code>acd5e63</code> 数据层 · <code>94806f2</code> 评分器 · <code>16c8a27</code> 游戏状态/结算 · <code>b5670c0</code> 命令/监听 · <code>68d4570</code> 词库 API · <code>4aa8475</code> 清理旧插件 · <code>6dfed9d</code> Dashboard。评审修复 <code>2b83b60</code>、评分器 worker 化 <code>8073d94</code>；Nix 依赖哈希已按 <code>nix/deps.nix</code> 重新固定。</p>
+  <p id="kQWGJiVX">实现提交：<code>acd5e63</code> 数据层 · <code>94806f2</code> 评分器 · <code>16c8a27</code> 游戏状态/结算 · <code>b5670c0</code> 命令/监听 · <code>68d4570</code> 词库 API · <code>4aa8475</code> 清理旧插件 · <code>6dfed9d</code> Dashboard。评审修复 <code>2b83b60</code>、评分器 worker 化 <code>8073d94</code>、跳过/参与提示/引用回复 <code>4958daf</code>；Nix 依赖哈希已按 <code>nix/deps.nix</code> 重新固定。</p>
   <ul id="1HE1M8GC">
-    <li>验证通过：<code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code>、<code>test:auth</code>、<code>test:guess-word</code>、<code>test:guess-word-api</code>、<code>test:guess-word-model</code>（含 1.4ms 事件循环断言）、<code>test:join-approval</code>、<code>nix build --no-link .#nokoribi-bot</code>、<code>nix flake check</code>。</li>
+    <li>验证通过：<code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code>、<code>test:auth</code>、<code>test:guess-word</code>、<code>test:guess-word-api</code>、<code>test:guess-word-model</code>（含 3.7ms 事件循环断言）、<code>test:join-approval</code>、<code>nix build --no-link .#nokoribi-bot</code>、<code>nix flake check</code>。</li>
     <li>Dashboard 已在浏览器按 1280 与 390 核对：角色门槛、列表、双栏编辑器、导入拆分/合并、删除确认、浅色/深色；无横向溢出。</li>
-    <li>实现偏离：<code>pnpm-workspace.yaml</code> 用 <code>allowBuilds: onnxruntime-node: false</code>（不是 <code>ignoredBuiltDependencies</code>）；旧 <code>keyword_bomb_*</code> 表保留但不注册，旧插件/API/页面已删除；模型下载不做 SHA-256。</li>
+    <li>实现偏离：<code>pnpm-workspace.yaml</code> 用 <code>allowBuilds: onnxruntime-node: false</code>（不是 <code>ignoredBuiltDependencies</code>）；旧 <code>keyword_bomb_*</code> 表保留但不注册，旧插件/API/页面已删除；模型下载不做 SHA-256；群消息回复统一引用触发消息。</li>
     <li>评分器额外 worker 化（设计原文只要求 Node）：<code>onnxruntime-node</code> 的同步原生推理会阻塞主事件循环，故用 <code>worker_threads</code> 隔离；模型 smoke 的事件循环断言从 38.7ms 降到 1.4ms。</li>
     <li>未在真实平台验证：QQ 群普通消息全量推送、Markdown 榜单在 QQ 真机的渲染、生产首次模型下载（网络/镜像）；Nix 包与 autoPatchelf 已构建验证，但未做 NixOS 部署运行。</li>
   </ul>
