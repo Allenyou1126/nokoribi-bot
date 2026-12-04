@@ -45,7 +45,7 @@ export function attachGuessWordListener(
         message: Sendable
     ): Promise<void> {
         try {
-            await event.reply(message);
+            await messages.replyQuoted(event, message);
         } catch (error) {
             logger?.warn(
                 "Failed to send guess-word message.",
@@ -119,15 +119,25 @@ export function attachGuessWordListener(
         if (group === undefined || group.enabled !== 1) {
             return;
         }
-        const round =
-            (await game.getCurrentRound(event.group_id)) ??
-            (await game.ensureRound(event.group_id));
+        let round = await game.getCurrentRound(event.group_id);
+        let started = false;
+        if (round === undefined) {
+            round = await game.ensureRound(event.group_id);
+            started = true;
+        }
         if (round === undefined) {
             return;
         }
 
         const openId = openIdOf(event);
         if (openId === undefined) {
+            return;
+        }
+        if (started) {
+            await safeReply(
+                event,
+                messages.roundStartText([...round.word].length)
+            );
             return;
         }
         if (text === round.word) {

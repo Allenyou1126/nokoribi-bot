@@ -1,4 +1,4 @@
-/* oxlint-disable max-statements, import/no-namespace -- 命令集中注册与文案映射；文案命名空间便于调用点可读 */
+/* oxlint-disable max-lines, max-statements, import/no-namespace -- 命令集中注册与文案映射；文案命名空间便于调用点可读 */
 
 import type { Logger } from "log4js";
 import type { GroupMessageEvent } from "qq-official-bot";
@@ -64,21 +64,40 @@ async function handleAdminAction(
     rest: string,
     game: GuessWordGame
 ): Promise<boolean> {
-    if (action !== "开启" && action !== "关闭") {
+    if (action !== "开启" && action !== "关闭" && action !== "跳过") {
         return false;
     }
     if (!isGroupManager(session)) {
-        await session.reply(messages.NO_PERMISSION);
+        await messages.replyQuoted(session, messages.NO_PERMISSION);
+        return true;
+    }
+
+    if (action === "跳过") {
+        const result = await game.skip(session.group_id);
+        if (result.status === "skipped") {
+            await messages.replyQuoted(
+                session,
+                messages.skipMessage(
+                    result.word,
+                    result.nextWordLength,
+                    result.paused
+                )
+            );
+        } else if (result.status === "disabled") {
+            await messages.replyQuoted(session, messages.NOT_ENABLED);
+        } else {
+            await messages.replyQuoted(session, messages.NO_ROUND);
+        }
         return true;
     }
 
     if (action === "开启") {
         if (rest === "") {
             const result = await game.enable(session.group_id);
-            await session.reply(
+            await messages.replyQuoted(session, 
                 result.status === "no-banks"
                     ? messages.NO_JOINED_BANKS
-                    : messages.enabledMessage(result.bankCount)
+                    : messages.enabledMessage(result.bankCount, result.wordLength)
             );
             return true;
         }
@@ -86,41 +105,41 @@ async function handleAdminAction(
         const banks = await game.listBanks(session.group_id);
         const bank = findBank(banks, rest);
         if (bank === undefined) {
-            await session.reply(messages.notFoundBankMessage(rest));
+            await messages.replyQuoted(session, messages.notFoundBankMessage(rest));
             return true;
         }
         const group = await game.getGroup(session.group_id);
         if (bank.joined && group?.enabled === 1) {
-            await session.reply(messages.alreadyJoinedMessage(bank.name));
+            await messages.replyQuoted(session, messages.alreadyJoinedMessage(bank.name));
             return true;
         }
         const result = await game.addBank(session.group_id, bank.id);
-        await session.reply(
+        await messages.replyQuoted(session, 
             result.status === "empty-bank"
                 ? messages.emptyBankMessage(bank.name)
-                : messages.joinedBankMessage(result.bankName)
+                : messages.joinedBankMessage(result.bankName, result.wordLength)
         );
         return true;
     }
 
     if (rest === "") {
         const result = await game.disable(session.group_id);
-        await session.reply(messages.closedMessage(result.wasEnabled));
+        await messages.replyQuoted(session, messages.closedMessage(result.wasEnabled));
         return true;
     }
 
     const banks = await game.listBanks(session.group_id);
     const bank = findBank(banks, rest);
     if (bank === undefined) {
-        await session.reply(messages.notFoundBankMessage(rest));
+        await messages.replyQuoted(session, messages.notFoundBankMessage(rest));
         return true;
     }
     const result = await game.removeBank(session.group_id, bank.id);
     if (result.status === "not-joined") {
-        await session.reply(messages.bankNotJoinedMessage(bank.name));
+        await messages.replyQuoted(session, messages.bankNotJoinedMessage(bank.name));
         return true;
     }
-    await session.reply(
+    await messages.replyQuoted(session, 
         messages.removedBankMessage(
             bank.name,
             result.disabled,
@@ -138,16 +157,16 @@ async function handleGuessWordCommand(
     logger?: Logger
 ): Promise<void> {
     if (!isGroupMessageEvent(session)) {
-        await session.reply(messages.NOT_GROUP);
+        await messages.replyQuoted(session, messages.NOT_GROUP);
         return;
     }
     if (session.sub_type === "at") {
-        await session.reply(messages.SLASH_ONLY);
+        await messages.replyQuoted(session, messages.SLASH_ONLY);
         return;
     }
 
     const { action, rest } = parseInput(input);
-    if (action === "开启" || action === "关闭") {
+    if (action === "开启" || action === "关闭" || action === "跳过") {
         const handled = await handleAdminAction(session, action, rest, game);
         if (handled) {
             return;
@@ -160,7 +179,7 @@ async function handleGuessWordCommand(
                 game.listBanks(session.group_id),
                 game.getGroup(session.group_id),
             ]);
-            await session.reply(
+            await messages.replyQuoted(session, 
                 messages.bankListText(banks, group?.enabled === 1)
             );
             return;
@@ -178,7 +197,7 @@ async function handleGuessWordCommand(
             return;
         }
         default: {
-            await session.reply(messages.usageText());
+            await messages.replyQuoted(session, messages.usageText());
         }
     }
 }
@@ -189,17 +208,17 @@ async function handleGuessCommand(
     game: GuessWordGame
 ): Promise<void> {
     if (!isGroupMessageEvent(session)) {
-        await session.reply(messages.NOT_GROUP);
+        await messages.replyQuoted(session, messages.NOT_GROUP);
         return;
     }
     const openId = openIdOf(session);
     if (openId === undefined) {
-        await session.reply(messages.MISSING_MEMBER);
+        await messages.replyQuoted(session, messages.MISSING_MEMBER);
         return;
     }
     const text = guess?.trim() ?? "";
     if (text === "") {
-        await session.reply(messages.EMPTY_GUESS);
+        await messages.replyQuoted(session, messages.EMPTY_GUESS);
         return;
     }
 
@@ -211,7 +230,7 @@ async function handleGuessCommand(
     );
     switch (result.status) {
         case "correct": {
-            await session.reply(
+            await messages.replyQuoted(session, 
                 messages.winMessage(
                     result.word,
                     result.nextWordLength,
@@ -221,15 +240,15 @@ async function handleGuessCommand(
             return;
         }
         case "wrong": {
-            await session.reply(messages.WRONG_GUESS);
+            await messages.replyQuoted(session, messages.WRONG_GUESS);
             return;
         }
         case "disabled": {
-            await session.reply(messages.NOT_ENABLED);
+            await messages.replyQuoted(session, messages.NOT_ENABLED);
             return;
         }
         case "stale": {
-            await session.reply(messages.STALE_ROUND);
+            await messages.replyQuoted(session, messages.STALE_ROUND);
         }
     }
 }
@@ -251,27 +270,27 @@ export function registerGuessWordCommands(
         .describe("查看自己在本群的今日与累计积分")
         .execute(async (session) => {
             if (!isGroupMessageEvent(session)) {
-                await session.reply(messages.NOT_GROUP);
+                await messages.replyQuoted(session, messages.NOT_GROUP);
                 return;
             }
             const openId = openIdOf(session);
             if (openId === undefined) {
-                await session.reply(messages.MISSING_MEMBER);
+                await messages.replyQuoted(session, messages.MISSING_MEMBER);
                 return;
             }
             const totals = await game.getUserScore(session.group_id, openId);
-            await session.reply(messages.scoreText(totals));
+            await messages.replyQuoted(session, messages.scoreText(totals));
         });
 
     cmd.command("猜词字数")
         .describe("查看当前轮词语的字数")
         .execute(async (session) => {
             if (!isGroupMessageEvent(session)) {
-                await session.reply(messages.NOT_GROUP);
+                await messages.replyQuoted(session, messages.NOT_GROUP);
                 return;
             }
             const round = await game.getCurrentRound(session.group_id);
-            await session.reply(
+            await messages.replyQuoted(session, 
                 round === undefined
                     ? messages.NO_ROUND
                     : messages.wordCountText([...round.word].length)

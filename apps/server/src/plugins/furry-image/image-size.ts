@@ -1,4 +1,3 @@
-/* oxlint-disable unicorn/number-literal-case -- 图片格式签名与掩码用十六进制字面量更直观，oxfmt 会统一转为小写 */
 /** 从常见图片格式的头部读取显示尺寸。 */
 export type ImageSize = {
     readonly width: number;

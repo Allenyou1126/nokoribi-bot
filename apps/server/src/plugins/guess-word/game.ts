@@ -84,6 +84,16 @@ export type GuessResult =
     | { readonly status: "disabled" }
     | { readonly status: "stale" };
 
+export type SkipResult =
+    | {
+          readonly status: "skipped";
+          readonly word: string;
+          readonly nextWordLength: number | null;
+          readonly paused: boolean;
+      }
+    | { readonly status: "disabled" }
+    | { readonly status: "no-round" };
+
 export type GuessWordGameStatus = {
     readonly group: GuessWordGroupRow | undefined;
     readonly round: GuessWordRoundRow | undefined;
@@ -264,6 +274,28 @@ export class GuessWordGame {
             await this.#deleteCurrentRound(groupId);
             await this.#store.setGroupEnabled(groupId, false);
             return { wasEnabled: group.enabled === 1 };
+        });
+    }
+
+    skip(groupId: string): Promise<SkipResult> {
+        return this.#withGroup(groupId, async () => {
+            const group = await this.#store.getGroup(groupId);
+            if (group === undefined || group.enabled !== 1) {
+                return { status: "disabled" };
+            }
+            const current = await this.#store.getCurrentRound(groupId);
+            if (current === undefined) {
+                return { status: "no-round" };
+            }
+            await this.#deleteCurrentRound(groupId);
+            const next = await this.#startRound(groupId);
+            return {
+                status: "skipped",
+                word: current.word,
+                nextWordLength:
+                    next === undefined ? null : [...next.word].length,
+                paused: next === undefined,
+            };
         });
     }
 

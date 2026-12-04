@@ -1,5 +1,6 @@
 import type { Logger } from "log4js";
 import { segment } from "qq-official-bot";
+import type { Sendable } from "qq-official-bot";
 
 import type { CommandSession } from "@/libs/command";
 
@@ -26,7 +27,10 @@ export const EMPTY_LEADERBOARD = "今天还没人猜中。";
 export const EMPTY_TOTAL_LEADERBOARD = "还没有人猜中过。";
 
 const USAGE =
-    "用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 词库 · /猜词 日榜 · /猜词 总榜";
+    "用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 日榜 · /猜词 总榜";
+
+const PARTICIPATION_HINT =
+    "参与方式：直接发词，或 @机器人 /提交猜词 候选词；普通聊天越接近，提示分越高。";
 
 export function usageText(): string {
     return USAGE;
@@ -40,7 +44,22 @@ export function winMessage(
     if (paused || nextWordLength === null) {
         return `猜对了，+1 分！本轮答案是「${word}」。词库为空，游戏已暂停。`;
     }
-    return `猜对了，+1 分！本轮答案是「${word}」，下一轮答案是${nextWordLength}个字。`;
+    return `猜对了，+1 分！本轮答案是「${word}」，下一轮答案是${nextWordLength}个字。\n${PARTICIPATION_HINT}`;
+}
+
+export function skipMessage(
+    word: string,
+    nextWordLength: number | null,
+    paused: boolean
+): string {
+    if (paused || nextWordLength === null) {
+        return `已跳过本轮。本轮答案是「${word}」。词库为空，游戏已暂停。`;
+    }
+    return `已跳过本轮。本轮答案是「${word}」，下一轮答案是${nextWordLength}个字。\n${PARTICIPATION_HINT}`;
+}
+
+export function roundStartText(wordLength: number): string {
+    return `新一轮开始：答案是${wordLength}个字。\n${PARTICIPATION_HINT}`;
 }
 
 export function scoreText(totals: GuessWordUserTotals): string {
@@ -51,12 +70,15 @@ export function wordCountText(wordLength: number): string {
     return `本轮词语有 ${wordLength} 个字。`;
 }
 
-export function enabledMessage(bankCount: number): string {
-    return `已开启猜词，使用已加入的 ${bankCount} 个词库。\n\n使用 “/提交猜词 <答案>” 进行猜测吧！`;
+export function enabledMessage(bankCount: number, wordLength: number): string {
+    return `已开启猜词，使用已加入的 ${bankCount} 个词库。本轮答案是${wordLength}个字。\n${PARTICIPATION_HINT}`;
 }
 
-export function joinedBankMessage(bankName: string): string {
-    return `已加入词库「${bankName}」，开始新一轮。`;
+export function joinedBankMessage(
+    bankName: string,
+    wordLength: number
+): string {
+    return `已加入词库「${bankName}」，开始新一轮，答案是${wordLength}个字。\n${PARTICIPATION_HINT}`;
 }
 
 export function alreadyJoinedMessage(bankName: string): string {
@@ -72,7 +94,7 @@ export function removedBankMessage(
         return `已移出词库「${bankName}」，猜词已关闭。`;
     }
     if (nextWordLength !== undefined && nextWordLength !== null) {
-        return `已移出词库「${bankName}」，开始新一轮。`;
+        return `已移出词库「${bankName}」，开始新一轮，答案是${nextWordLength}个字。\n${PARTICIPATION_HINT}`;
     }
     return `已移出词库「${bankName}」。`;
 }
@@ -116,6 +138,30 @@ export function bankListText(
 
 export function leaderboardEmptyText(scope: "daily" | "total"): string {
     return scope === "daily" ? EMPTY_LEADERBOARD : EMPTY_TOTAL_LEADERBOARD;
+}
+
+type QuotableSession = CommandSession & {
+    readonly message_id?: string;
+    readonly msg_idx?: string;
+};
+
+/** 统一用事件消息的 msg_idx 生成 QQ 引用回复；没有引用索引时退化为普通回复。 */
+export async function replyQuoted(
+    session: CommandSession,
+    message: Sendable
+): Promise<void> {
+    const candidate = session as QuotableSession;
+    if (candidate.message_id === undefined || candidate.msg_idx === undefined) {
+        await session.reply(message);
+        return;
+    }
+    const quote = segment.reply({
+        id: candidate.message_id,
+        ref_idx: candidate.msg_idx,
+    });
+    await session.reply(
+        Array.isArray(message) ? [quote, ...message] : [quote, message]
+    );
 }
 
 const MARKDOWN_CHARS = new Set([
@@ -194,12 +240,13 @@ export async function sendLeaderboard(
 ): Promise<void> {
     const { session, scope, entries, logger } = options;
     if (entries.length === 0) {
-        await session.reply(leaderboardEmptyText(scope));
+        await replyQuoted(session, leaderboardEmptyText(scope));
         return;
     }
 
     try {
-        await session.reply(
+        await replyQuoted(
+            session,
             segment.markdown(leaderboardMarkdown(scope, entries))
         );
         return;
@@ -209,5 +256,5 @@ export async function sendLeaderboard(
             error instanceof Error ? error.message : String(error)
         );
     }
-    await session.reply(leaderboardPlain(scope, entries));
+    await replyQuoted(session, leaderboardPlain(scope, entries));
 }

@@ -268,6 +268,9 @@ function replyText(value: unknown): string {
         if (element.type === "text") {
             return element.data?.text ?? "";
         }
+        if (element.type === "reply") {
+            return "";
+        }
     }
     return JSON.stringify(value);
 }
@@ -298,26 +301,41 @@ async function testCommands(
 
     await cmd.dispatch("猜词 开启 命令词库", manager.session);
     assert.match(replyText(manager.replies.at(-1)), /已加入词库/u);
+    assert.match(replyText(manager.replies.at(-1)), /参与方式/u);
     assert.ok(await game.getCurrentRound(COMMAND_GROUP_ID));
 
     await cmd.dispatch("猜词 开启 命令词库", member.session);
     assert.match(replyText(member.replies.at(-1)), /只有群主或管理员/u);
 
-    await cmd.dispatch("分数", member.session);
+    const roundBeforeSkip = await game.getCurrentRound(COMMAND_GROUP_ID);
+    assert.ok(roundBeforeSkip !== undefined);
+    await cmd.dispatch("猜词 跳过", member.session);
+    assert.match(replyText(member.replies.at(-1)), /只有群主或管理员/u);
+    await cmd.dispatch("猜词 跳过", manager.session);
+    const skipText = replyText(manager.replies.at(-1));
+    assert.match(skipText, /已跳过/u);
+    assert.ok(skipText.includes(roundBeforeSkip.word));
+    assert.match(skipText, /参与方式/u);
+    const roundAfterSkip = await game.getCurrentRound(COMMAND_GROUP_ID);
+    assert.ok(roundAfterSkip !== undefined);
+    assert.notEqual(roundAfterSkip.id, roundBeforeSkip.id);
+
+    await cmd.dispatch("猜词分数", member.session);
     assert.equal(replyText(member.replies.at(-1)), "你今天 0 分，累计 0 分。");
 
     const round = await game.getCurrentRound(COMMAND_GROUP_ID);
     assert.ok(round !== undefined);
-    await cmd.dispatch("字数", member.session);
+    await cmd.dispatch("猜词字数", member.session);
     assert.match(replyText(member.replies.at(-1)), /本轮词语有/u);
 
-    await cmd.dispatch(`猜 ${round.word}`, member.session);
+    await cmd.dispatch(`提交猜词 ${round.word}`, member.session);
     assert.match(replyText(member.replies.at(-1)), /猜对了/u);
+    assert.match(replyText(member.replies.at(-1)), /参与方式/u);
 
-    await cmd.dispatch("分数", member.session);
+    await cmd.dispatch("猜词分数", member.session);
     assert.equal(replyText(member.replies.at(-1)), "你今天 1 分，累计 1 分。");
 
-    await cmd.dispatch("猜 完全不对", member.session);
+    await cmd.dispatch("提交猜词 完全不对", member.session);
     assert.equal(replyText(member.replies.at(-1)), "没猜中，再试试。");
 
     await cmd.dispatch("猜词 日榜", member.session);
@@ -364,6 +382,22 @@ async function testCommands(
         "该命令只能在群聊中使用。"
     );
 
+    const quoted = createFakeSession({ role: "member" });
+    Object.assign(quoted.session, {
+        message_id: "quote-message",
+        msg_idx: "REFIDX_QUOTE",
+    });
+    await cmd.dispatch("猜词分数", quoted.session);
+    const quotedReply = quoted.replies.at(-1);
+    assert.ok(Array.isArray(quotedReply));
+    const quotedElement = quotedReply[0] as {
+        type: string;
+        data: { id: string; ref_idx: string };
+    };
+    assert.equal(quotedElement.type, "reply");
+    assert.equal(quotedElement.data.id, "quote-message");
+    assert.equal(quotedElement.data.ref_idx, "REFIDX_QUOTE");
+
     await cmd.dispatch("猜词 关闭", manager.session);
     assert.equal(await game.getCurrentRound(COMMAND_GROUP_ID), undefined);
     return cmd;
@@ -384,6 +418,7 @@ function createFakeGroupEvent(text: string, subType = "normal"): FakeGroupEvent 
         sub_type: subType,
         group_id: LISTENER_GROUP_ID,
         message_id: `message-${messageSequence}`,
+        msg_idx: `REFIDX_${messageSequence}`,
         user_id: "u1",
         sender: {
             user_id: "u1",
@@ -417,9 +452,26 @@ async function testListener(
     const bot = { on: () => null } as unknown as Bot;
     const handler = attachGuessWordListener({ bot, cmd, game });
 
+    await store.deleteCurrentRound(LISTENER_GROUP_ID);
+    const lazyEvent = createFakeGroupEvent("大家好啊");
+    await handler(lazyEvent);
+    const lazyText = replyText(lazyEvent.replies.at(-1));
+    assert.match(lazyText, /新一轮开始/u);
+    assert.match(lazyText, /参与方式/u);
+    assert.ok(await game.getCurrentRound(LISTENER_GROUP_ID));
+
     const hintEvent = createFakeGroupEvent("随便说点什么");
     await handler(hintEvent);
     assert.match(replyText(hintEvent.replies.at(-1)), /💡50.0分/u);
+    const quotedHint = hintEvent.replies.at(-1);
+    assert.ok(Array.isArray(quotedHint));
+    const quotedHintElement = quotedHint[0] as {
+        type: string;
+        data: { id: string; ref_idx: string };
+    };
+    assert.equal(quotedHintElement.type, "reply");
+    assert.equal(quotedHintElement.data.id, hintEvent.message_id);
+    assert.equal(quotedHintElement.data.ref_idx, hintEvent.msg_idx);
 
     await handler(hintEvent);
     assert.equal(
@@ -433,7 +485,7 @@ async function testListener(
     await handler(imageEvent);
     assert.equal(imageEvent.replies.length, 0);
 
-    const atQuery = createFakeGroupEvent("字数", "at");
+    const atQuery = createFakeGroupEvent("猜词字数", "at");
     await handler(atQuery);
     assert.equal(atQuery.replies.length, 0, "commands are left to dispatcher");
 
@@ -446,6 +498,7 @@ async function testListener(
     const winEvent = createFakeGroupEvent(round.word);
     await handler(winEvent);
     assert.match(replyText(winEvent.replies.at(-1)), /猜对了/u);
+    assert.match(replyText(winEvent.replies.at(-1)), /参与方式/u);
     assert.equal(
         (await game.getLeaderboard(LISTENER_GROUP_ID, "total")).length,
         1
