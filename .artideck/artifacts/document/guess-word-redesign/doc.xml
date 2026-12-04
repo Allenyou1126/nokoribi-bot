@@ -1,0 +1,522 @@
+<doc>
+  <h1 id="T2XXCYgu">猜词机器人（guess-word）实现设计</h1>
+  <p id="cMTI7w0m">用一个「聊天猜词」玩法整体替换现有的 keyword-bomb（关键词延迟禁言）。群友照常聊天，机器人用 BGE-small 给相似度线索；猜中得分、换词；群主/管理员用 <code>/猜词</code> 开关游戏并从后台词库中选择启用的库；Dashboard 负责维护全局词库。</p>
+  <alert id="XnoXqsZF" type="warning">
+    <p>状态：已批准（2026-12-04 19:26）。UI 具体开工前还需一张 Artideck 画板并单独批准；服务端/API 可以按本设计先实现。</p>
+  </alert>
+  <h2 id="0dlU8yQQ">为什么做</h2>
+  <p id="v527tEKN">旧玩法是「说中炸弹词 → 随机延迟后禁言」，惩罚的是聊天本身；这次不是修旧版的某个痛点，而是用一个新玩法整体替代，不背历史包袱。新玩法把聊天内容变成线索：说得越接近隐藏词，越容易得到高分提示；猜中才得分，没有禁言。这样群友可以继续正常聊天，参与门槛低。</p>
+  <p id="npP4V3Q7">词库由运营在 Dashboard 维护，群主/管理员只在群里决定「用哪些库、开不开」。玩家不需要任何配置。</p>
+  <h2 id="XT3QqxiK">目标与非目标</h2>
+  <h3 id="XZ6phCpK">目标</h3>
+  <ul id="nMuxHejQ">
+    <li>每个群默认关闭；群主/管理员可用 <code>/猜词</code> 开启、关闭、加入/移出词库。</li>
+    <li>一个群可同时加入多个词库，抽词池是这些库的并集；分数按群累计，不按库拆。</li>
+    <li>普通聊天按 BGE-small 整句相似度给 40/50/60 三档线索；直接发词或 <code>@机器人 猜 候选词</code> 算猜中。</li>
+    <li>首个猜中者 +1 分，立即换下一轮；日榜/总榜按群隔离，日榜按北京时间。</li>
+    <li>Dashboard 提供全局词库的新建、编辑、导入、删除；支持导入现有的 <code>word-bank.json</code>。</li>
+    <li>重启后静默恢复每群开关、已加入词库、当前轮和积分。</li>
+    <li>删除旧 keyword-bomb 的玩法、Dashboard 页与 API；旧表保留。</li>
+  </ul>
+  <h3 id="S4PvAfC6">非目标</h3>
+  <ul id="HGwOE6NI">
+    <li>不做每群配置页；群级状态只通过群命令维护。</li>
+    <li>不做后台榜单页；榜单只在群里查。</li>
+    <li>不做难度分级、每库自定义分数线；首版统一 40/50/60。</li>
+    <li>不做多语言词库、词性标注、同义词扩展。</li>
+    <li>不迁移旧 keyword-bomb 数据到新玩法。</li>
+    <li>不做真实 QQ 端到端自动化测试。</li>
+  </ul>
+  <h2 id="h6l7EJdM">约束</h2>
+  <ul id="ZCQwAUZQ">
+    <li>技术栈固定：TypeScript、Hono、Kysely + SQLite、React/Vite Dashboard、qq-official-bot；不引入第二套 ORM 或前端组件库。</li>
+    <li>数据库查询统一走 Kysely，不手写 SQL；表结构只能通过插件注册的迁移修改。</li>
+    <li>插件在 <code>src/plugins/guess-word/index.ts</code> 默认导出 <code>definePlugin()</code>，启动时自动发现；新增插件后需重启 dev 进程。</li>
+    <li>机器人只能通过 QQ 官方 Bot 接口收发消息；群消息里普通消息与 @ 消息都会到达 <code>message.group</code>。</li>
+    <li>部署经 Nix 打包，服务工作目录是 dataDir；模型文件不进 Nix store，运行时下载到可写目录。</li>
+    <li>仓库没有测试框架；验证靠 typecheck/lint/build、冒烟脚本和手工浏览器/QQ 验证。</li>
+  </ul>
+  <h2 id="w2mlpS17">已定决策</h2>
+  <ul id="f6Gzharg">
+    <li><b>玩法（你的设计稿）：</b>隐藏词、整句相似度、40/50/60 三档、直接发词或 @猜、首个猜中 +1 并换词、@查询、每群独立、北京时间日榜、重启恢复、跳过机器人/图片/表情。</li>
+    <li><b>生效范围（你）：</b>默认对群关闭，群主/管理员打开后才玩。</li>
+    <li><b>多词库（你）：</b>全局可建多个词库；一个群可同时开关多个；抽词取并集；分数按群累计。</li>
+    <li><b>群命令（你）：</b><code>/猜词 开启</code>、<code>/猜词 关闭</code>、<code>/猜词 词库</code>；逐库加入/移出 + 游戏总开关，关闭保留词库集合。</li>
+    <li><b>开关与换库（你）：</b>关闭丢弃当前轮；加入/移出词库立即结束当前轮、从新并集开新轮。</li>
+    <li><b>榜单入口（你）：</b>只在群里，用 <code>/猜词 日榜</code>、<code>/猜词 总榜</code>；不注册 <code>@机器人 日榜/总榜</code>。</li>
+    <li><b>词库可见性（你）：</b><code>/猜词 词库</code> 所有群友可看。</li>
+    <li><b>后台权限（你）：</b>新增 <code>guess-word</code> 角色管理词库，SuperUser 自动放行。</li>
+    <li><b>导入（你）：</b>导入时选择按分类拆分或合并为一个词库。</li>
+    <li><b>评分器（你）：</b>移植到 Node；Python 只是 demo，不要求逐分对拍；模型首次下载，不做 SHA-256 校验。</li>
+    <li><b>消息与文案（你）：</b>线索纯文本；榜单 Markdown；胜利回复每次都公布本轮答案；榜单前 10、同分并列、群昵称、不暴露 openid。</li>
+    <li><b>替换旧插件（我的默认）：</b>新插件 id <code>guess-word</code>，删除 keyword-bomb 的旧玩法、Dashboard 页和 <code>/api/keyword-bomb</code>；旧数据库表保留，不做破坏性迁移。</li>
+    <li><b>后台范围（我的默认）：</b>只做词库列表、编辑、导入、删除；不做群开关页和榜单页。</li>
+    <li><b>首版数据（我的默认）：</b>不内置词库；安装后用后台导入 <code>word-bank.json</code>。</li>
+    <li><b>模型失败（我的默认）：</b>记录错误并让线索不可用，猜中与查询仍可用；模型缓存在 <code>data/models/</code>。</li>
+  </ul>
+  <h2 id="G7iaI_si">玩法规则</h2>
+  <h3 id="G76uiYrH">一轮怎么玩</h3>
+  <ol id="xc-wvRLH">
+    <li>群主/管理员用 <code>/猜词 开启 词库名</code> 加入至少一个词库并开启游戏；机器人从已加入词库的并集里随机选一个隐藏词，静默开局，只回复开启命令。</li>
+    <li>群友照常聊天。每条普通消息与隐藏词做整句相似度；低于 40 不回；40–49.9 回复 <code>👀40.0分👀（答案是3个字）</code>；50–59.9 用 💡；60+ 用 🔥。回复原消息，一条消息最多一个提示。</li>
+    <li>消息 trim 后完全等于隐藏词，或 <code>@机器人 猜 候选词</code>，算猜中；第一个猜中的人 +1 分，立即换下一轮。</li>
+    <li>猜中回复总是公布本轮答案与新轮字数：<code>猜对了，+1 分！本轮答案是「苹果」，下一轮答案是 2 个字。</code></li>
+    <li>显式 @ 猜错回复「没猜中，再试试。」；普通消息猜错不额外回复，只按分数给线索或静默。</li>
+    <li>机器人自己的回复、纯图片、纯表情、空文本、命令消息不参与评分。</li>
+  </ol>
+  <h3 id="9lnEdKiK">词库与开关</h3>
+  <ul id="iCo8NXPC">
+    <li>「已加入词库集合」与「游戏总开关」分开；默认两者都为空/关闭。</li>
+    <li><b>并集：</b>群的抽词池 = 所有已加入词库的词的并集，按词去重；分数仍按群累计，不按库拆。</li>
+    <li><b>加入/移出：</b>游戏开启时，加入或移出一个库都会立刻结束当前轮、从新并集开新轮。移出最后一个库时自动关闭游戏。游戏关闭时只改集合，不开轮。</li>
+    <li><b>关闭：</b><code>/猜词 关闭</code> 关闭游戏、丢弃当前轮、保留已加入的词库；<code>/猜词 开启</code>（不带库名）用已有集合重新开启。</li>
+    <li><b>历史分：</b>关闭游戏、切换词库都不清空历史积分；日榜/总榜仍可查。</li>
+    <li><b>重开：</b>关闭后重开从新词开始，不恢复被丢弃的轮次。</li>
+  </ul>
+  <h3 id="H53us4O2">查询与猜词优先级</h3>
+  <ul id="rt6fJ9Bq">
+    <li><code>/猜词 日榜</code>、<code>/猜词 总榜</code>、<code>@机器人 分数</code>、<code>@机器人 字数</code>、<code>@机器人 猜 候选词</code> 是查询/显式猜词，优先于普通消息判定。</li>
+    <li>想猜的词本身是「分数」「字数」「日榜」「总榜」时，用 <code>@机器人 猜 分数</code> 或直接发 <code>分数</code>（不带 @）；不带 @ 的普通消息按隐藏词判定。</li>
+    <li>隐藏词也允许是这些命令词；命令优先，必要时用 <code>猜</code> 前缀。</li>
+  </ul>
+  <h3 id="mZV2mMOs">时间、轮次与恢复</h3>
+  <ul id="zSRTH8mV">
+    <li>日榜按北京时间 00:00–24:00 统计，以猜中时刻归属日期；累计分跨日保留；跨日保留当前轮。</li>
+    <li>每群当前轮持久化；重启后静默恢复开关、已加入词库、当前轮和积分，不重新公告。</li>
+    <li>新轮生效后，上一轮还没发出的线索回复丢弃（按 round id 校验）。</li>
+    <li>抽词排除本群最近 20 轮的词；并集不足 20 个或全部被排除时允许重复。</li>
+  </ul>
+  <h2 id="3nUqFpoJ">群命令</h2>
+  <h3 id="v7iES9Yb">命令表</h3>
+  <table id="qfoeRs8T">
+    <tr>
+      <th>
+        <p>命令</p>
+      </th>
+      <th>
+        <p>权限</p>
+      </th>
+      <th>
+        <p>行为</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>/猜词 开启 词库名</code></p>
+      </td>
+      <td>
+        <p>群主/管理员</p>
+      </td>
+      <td>
+        <p>把该库加入本群；若游戏未开启则开启；结束当前轮并从新并集开新轮。已加入且游戏已开时幂等。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>/猜词 关闭 词库名</code></p>
+      </td>
+      <td>
+        <p>群主/管理员</p>
+      </td>
+      <td>
+        <p>移出该库；若仍有库，结束当前轮、从剩余并集开新轮；若已无库，关闭游戏并丢弃当前轮。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>/猜词 关闭</code></p>
+      </td>
+      <td>
+        <p>群主/管理员</p>
+      </td>
+      <td>
+        <p>关闭游戏、丢弃当前轮、保留已加入词库。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>/猜词 开启</code></p>
+      </td>
+      <td>
+        <p>群主/管理员</p>
+      </td>
+      <td>
+        <p>用已有集合重新开启；集合为空时提示先加库；已开启时幂等。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>/猜词 词库</code></p>
+      </td>
+      <td>
+        <p>所有群友</p>
+      </td>
+      <td>
+        <p>列出全部词库名、词数、<code>[已加入]</code> 标记；不显示词表，避免剧透。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>/猜词 日榜</code>、<code>/猜词 总榜</code></p>
+      </td>
+      <td>
+        <p>所有群友</p>
+      </td>
+      <td>
+        <p>Markdown 前 10、同分并列；空榜提示；发送失败降级纯文本。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>@机器人 分数</code></p>
+      </td>
+      <td>
+        <p>所有群友</p>
+      </td>
+      <td>
+        <p>「你今天 X 分，累计 Y 分。」</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>@机器人 字数</code></p>
+      </td>
+      <td>
+        <p>所有群友</p>
+      </td>
+      <td>
+        <p>当前轮字数；未开启/没有当前轮时提示。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>@机器人 猜 候选词</code></p>
+      </td>
+      <td>
+        <p>所有群友</p>
+      </td>
+      <td>
+        <p>显式猜词；猜错「没猜中，再试试。」；空参数提示用法。</p>
+      </td>
+    </tr>
+  </table>
+  <p id="dK9JwzUt"><b>斜杠约定：</b><code>/猜词</code> 是斜杠命令，群内以 <code>/猜词</code> 开头；<code>@机器人 猜词 ...</code> 不算管理命令，回复提示使用 <code>/猜词</code>。排行榜不注册 <code>@机器人 日榜/总榜</code>；<code>分数/字数/猜</code> 保持 @ 形式。</p>
+  <p id="VndMPgAA"><b>权限：</b>群主/管理员判断复用 <code>sender.permissions</code> 里的 <code>owner</code>/<code>admin</code>；非群聊回复「该命令只能在群聊中使用。」</p>
+  <h3 id="3821UftY">固定文案</h3>
+  <ul id="Slr9BiMy">
+    <li>提示：<code>{emoji}{score.toFixed(1)}分{emoji}（答案是{length}个字）</code>，emoji 按分数档：👀 / 💡 / 🔥。</li>
+    <li>胜利：<code>猜对了，+1 分！本轮答案是「{旧词}」，下一轮答案是{N}个字。</code>；下一轮无法开始（池空/库被删）时：<code>猜对了，+1 分！本轮答案是「{旧词}」。词库为空，游戏已暂停。</code></li>
+    <li>@猜错：<code>没猜中，再试试。</code></li>
+    <li>未开启：<code>本群还没开启猜词。群主/管理员可以用 /猜词 开启 词库名 开启。</code></li>
+    <li>无管理权限：<code>只有群主或管理员可以操作猜词。</code></li>
+    <li>开启成功：<code>已开启猜词，使用词库「{名称}」。</code>；加入：<code>已加入词库「{名称}」，开始新一轮。</code>；移出：<code>已移出词库「{名称}」，开始新一轮。</code>；关闭：<code>猜词已关闭。</code></li>
+    <li>无词库：<code>后台还没有词库，请先在 Dashboard 添加或导入。</code></li>
+    <li>词库不存在：<code>没有找到词库「{名称}」。发 /猜词 词库 查看可用词库。</code></li>
+    <li>空词库：<code>词库「{名称}」是空的，不能开启。</code></li>
+    <li>集合为空时开启：<code>本群还没有加入词库。用 /猜词 开启 词库名 先加入一个。</code></li>
+    <li>用法：<code>用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 词库 · /猜词 日榜 · /猜词 总榜</code></li>
+    <li>分数：<code>你今天 {today} 分，累计 {total} 分。</code></li>
+    <li>日榜空：<code>今天还没人猜中。</code>；总榜空：<code>还没有人猜中过。</code></li>
+    <li>字数：<code>本轮词语有 {N} 个字。</code>；未开启/无当前轮：<code>本群现在没有正在进行的猜词。</code></li>
+    <li>猜空参数：<code>用法：@机器人 猜 你猜的词</code>。</li>
+  </ul>
+  <h2 id="GRTqJ1iv">数据模型</h2>
+  <p id="BSgsur-7">新增 schema <code>guess-word</code>，一个迁移 <code>001_create_guess_word_tables</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
+  <codeblock id="FRBeyM0X" lang="sql">
+-- 词库
+guess_word_banks(
+  id text primary key,            -- crypto.randomUUID()
+  name text not null unique,      -- 去首尾空白；应用层大小写不敏感查重
+  created_at text not null,
+  updated_at text not null
+)
+
+guess_word_bank_words(
+  bank_id text not null references guess_word_banks(id) on delete cascade,
+  word text not null,             -- trim；1-64 字符；每库 &lt;= 5000
+  created_at text not null,
+  primary key (bank_id, word)
+)
+
+-- 群与已加入词库（多对多）
+guess_word_groups(
+  group_id text primary key,      -- QQ group openid
+  enabled integer not null default 0,
+  created_at text not null,
+  updated_at text not null
+)
+
+guess_word_group_banks(
+  group_id text not null references guess_word_groups(group_id) on delete cascade,
+  bank_id text not null references guess_word_banks(id) on delete restrict,
+  created_at text not null,
+  primary key (group_id, bank_id)
+)
+-- index on bank_id，用于 usedByGroups / 删除校验
+
+-- 轮次
+guess_word_rounds(
+  id text primary key,
+  group_id text not null,
+  bank_id text null references guess_word_banks(id) on delete set null, -- 词来自哪个库，仅历史
+  word text not null,
+  round_no integer not null,
+  started_at text not null,
+  ended_at text null,             -- null = 当前轮
+  winner_openid text null,
+  winner_name text null
+)
+-- index (group_id, ended_at), (group_id, started_at)
+
+-- 得分（一轮最多一行）
+guess_word_scores(
+  id text primary key,
+  group_id text not null,
+  user_openid text not null,
+  user_name text not null,
+  round_id text not null unique references guess_word_rounds(id),
+  score integer not null default 1,
+  won_at text not null,
+  won_date text not null          -- Asia/Shanghai YYYY-MM-DD
+)
+-- index (group_id, won_date), (group_id, user_openid)
+
+-- 昵称
+guess_word_members(
+  group_id text not null,
+  user_openid text not null,
+  user_name text not null,
+  updated_at text not null,
+  primary key (group_id, user_openid)
+)
+</codeblock>
+  <ul id="4--Lwdbe">
+    <li>每群最多一个 <code>ended_at is null</code> 的轮次；由每群统一的 mutation 队列保证（猜中结算、开关、加库/移库都走同一队列），不建额外唯一索引。</li>
+    <li><code>guess_word_groups</code> 行在第一次管理命令时创建；只查询的玩家不建行。</li>
+    <li>词库被任何群加入（即使游戏关闭）时不能删除或清空；API 返回 409/400，群侧先移出。</li>
+    <li>编辑词库词表允许；当前轮不变，下一轮使用新词表。</li>
+    <li>榜单名字来自 <code>guess_word_members</code>；缺失时回退到得分行的 <code>user_name</code>。</li>
+  </ul>
+  <h2 id="BL1jZR3g">词库后台</h2>
+  <h3 id="NgPAUyW6">权限与路由</h3>
+  <ul id="7hB_7Ihi">
+    <li>新增角色 <code>guess-word</code>；API 用 <code>tokenAuth()</code> + <code>requireRole(&quot;guess-word&quot;)</code>，SuperUser 自动放行。</li>
+    <li>Dashboard 导航「猜词」只在 SuperUser 或 <code>guess-word</code> 角色时显示；页面用 <code>Gate</code> 处理 401/403。</li>
+    <li>路由 <code>/guess-word</code>，懒加载；不提供群开关页、不提供榜单页。</li>
+  </ul>
+  <h3 id="1H50Ugko">API</h3>
+  <codeblock id="JB_2DPFK" lang="text">
+GET    /api/guess-word/banks
+       -&gt; { banks: [{ id, name, wordCount, usedByGroups, createdAt, updatedAt }] }
+
+POST   /api/guess-word/banks        { name, words: string[] }
+       -&gt; 201 { id, name, words, createdAt, updatedAt }
+
+GET    /api/guess-word/banks/:id
+       -&gt; { id, name, words, createdAt, updatedAt }
+
+PUT    /api/guess-word/banks/:id    { name?, words? }
+       -&gt; { id, name, words, createdAt, updatedAt }
+       -&gt; 400 若清空正在被群加入的库
+
+DELETE /api/guess-word/banks/:id
+       -&gt; 204；有 group_banks 行时 409
+
+POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;merge&quot;, data: unknown }
+       -&gt; { banks: [{ id, name, wordCount, replaced }] }
+</codeblock>
+  <ul id="qLj-kpDq">
+    <li>校验用 zod：name 1–50 字、trim 后非空、大小写不敏感查重；word trim、非空、≤64 字、每库 ≤5000、去重；非法数据 400 + <code>z.prettifyError</code>。</li>
+    <li>导入接受 <code>{分类: string[]}</code> 或 <code>string[]</code>。split：每个顶层键建一个库；merge：全部词进 <code>name</code> 指定的一个库（默认「导入词库」）。同名词库覆盖词表，响应带 <code>replaced</code> 数量。</li>
+    <li><code>usedByGroups</code> 统计 <code>guess_word_group_banks</code> 中该 bank 的行数。</li>
+    <li>错误统一用现有 <code>@/libs/auth/responses</code> 的 JSON 形态；409 用 <code>c.json({error}, 409)</code>。</li>
+  </ul>
+  <h3 id="9Psd6GzG">页面与视觉</h3>
+  <ul id="_xPWhna4">
+    <li>列表：词库名、词数、使用群数、更新时间；行操作编辑/删除。</li>
+    <li>新建/编辑弹窗：名称 + 词表 textarea（一行一个），显示有效词数；保存。</li>
+    <li>导入弹窗：选择 JSON 文件 → 客户端解析预览（分类名/词数）→ 选择拆分/合并 → 确认；同名词库覆盖需提示。</li>
+    <li>删除确认；409 时提示「先让相关群移出该词库」。</li>
+    <li>空态：没有词库时提示导入 <code>word-bank.json</code>。</li>
+    <li>视觉沿用现有 Cyber Ice：浅蓝主色、圆角、冷光面板、深藏青；复用 <code>tokens.css</code>、<code>ui.css</code>、<code>Gate</code>、<code>SaveBar</code> 与现有页面外壳；不新增主题、字体或组件库。窄屏 390 单列，1280 桌面无横向溢出。</li>
+    <li>新增 <code>apps/dashboard/src/lib/guess-word-api.ts</code>、<code>styles/guess-word.css</code>、<code>pages/GuessWordPage.tsx</code>；路由与导航接入。</li>
+  </ul>
+  <h3 id="v0nCN-bq">UI 画板门禁（你的要求）</h3>
+  <p id="bxaMCJhf">在写 <code>GuessWordPage.tsx</code> / <code>guess-word.css</code> 之前，先用 Artideck 画板展示词库页的 UI 设计，等你批准后再写 Dashboard UI。服务端/API 可以并行实现，不受这个门禁影响。</p>
+  <ul id="swtNXeqI">
+    <li>画板至少覆盖：有词库列表、空态、新建/编辑弹窗、导入（拆分/合并预览）、删除确认、被占用 409、403、加载态、1280 桌面与 390 窄屏。</li>
+    <li>画板延续现有 Cyber Ice token 与页面外壳，不新造视觉方向；批准后才进入 UI 代码。</li>
+    <li>画板 id 预计为 <code>guess-word-ui</code>；批准后把 id 补进本文与 spec 指针。</li>
+  </ul>
+  <h2 id="0rvT3wq_">评分器</h2>
+  <ul id="27zZufgt">
+    <li>Node 移植：<code>onnxruntime-node</code> + <code>@huggingface/tokenizers</code>；使用与 Python demo 相同的 <code>Xenova/bge-small-zh-v1.5</code> 的 <code>model_int8.onnx</code>、<code>tokenizer.json</code>、<code>tokenizer_config.json</code>。</li>
+    <li>模型目录：<code>path.join(getConfigDir(), &quot;data/models/bge-small-zh-v1.5&quot;)</code>；可用 <code>GUESS_WORD_MODEL_DIR</code> 覆盖。首次缺失时从 HuggingFace 下载；<b>不做 SHA-256</b>，下载到临时文件后 rename；失败记录 error 并让线索不可用，猜中/查询仍可用。</li>
+    <li>加载：tokenizer + InferenceSession（CPU、intraOpNumThreads 2）；插件 setup 启动后台初始化，不阻塞 Bot 启动。</li>
+    <li>Embed：<code>encode(text, { return_token_type_ids: true })</code>；按 510 个内容 token 分块、补 CLS/SEP；每块取 <code>last_hidden_state[0,0]</code>，按内容 token 数加权平均，L2 归一化。这复刻 Python 的 overflow 行为；已验证 914 字样例同为 48.5 分。</li>
+    <li>分数：<code>clip(dot, -1, 1) * 100</code>，四舍五入到 1 位小数；40/50/60 三档。</li>
+    <li>目标词向量按 round id 缓存；换轮时异步预热。消息在模型未就绪时跳过线索并记录 debug；不阻塞猜中判定。</li>
+    <li>性能参考：同一模型下 Node 与 Python 对 20 条样例分数完全一致；单条短消息约 2ms，模型加载约 79ms（本机实测）。</li>
+  </ul>
+  <h2 id="qJoa3Gbn">运行时结构</h2>
+  <h3 id="QOCACGY2">服务端文件</h3>
+  <ul id="a9AFPKjb">
+    <li><code>apps/server/src/plugins/guess-word/index.ts</code>：注册 schema、创建 store/scorer/game、注册命令与 API、挂 <code>message.group</code> 监听、启动模型初始化。</li>
+    <li><code>types.ts</code>、<code>store.ts</code>（迁移/CRUD/事务）、<code>scorer.ts</code>、<code>game.ts</code>、<code>commands.ts</code>、<code>listener.ts</code>、<code>messages.ts</code>、<code>api.ts</code>、<code>roles.ts</code>、<code>errors.ts</code>。</li>
+    <li>依赖注入沿用 <code>PluginContext</code> 的 <code>api</code>/<code>bot</code>/<code>cmd</code>/<code>db</code>/<code>logger</code>。</li>
+  </ul>
+  <h3 id="slVSYJTl">消息处理顺序</h3>
+  <ol id="Tv04FACN">
+    <li><code>message.group</code> 到达；空文本/纯媒体跳过；<code>message_id</code> 进程内 LRU 去重（容量 2000）。</li>
+    <li>文本以 <code>/</code> 开头：交给 command-dispatcher；监听器不处理。</li>
+    <li><code>sub_type === &quot;at&quot;</code>：若 <code>cmd.match(text)</code> 命中已注册命令（分数/字数/猜），返回让 dispatcher 处理；否则按 @ 猜词处理。</li>
+    <li>普通消息：trim 后等于当前词则立即结算猜中；否则交给评分器，完成后按 round id 校验再回线索。</li>
+    <li>群未开启：普通消息不评分；查询仍可用（分数/日榜/总榜查历史；字数/猜提示未开启）。</li>
+  </ol>
+  <h3 id="0QmIVgG2">结算与并发</h3>
+  <ul id="Ku6j6hyK">
+    <li>猜中判定不依赖模型；每群一个 Promise 链串行执行所有会改变群/轮次状态的操作——猜中结算、<code>/猜词</code> 开启/关闭、加入/移出词库。命令 handler 和 listener 都通过同一个 per-group mutation 入口；<code>message_id</code> 去重先于结算。</li>
+    <li>API 的词库编辑不改变当前轮；删除/清空由 <code>usedByGroups</code> 与数据库外键保护。若删除与「加入词库」命令竞争，外键/409 使其中一方失败，不产生悬空引用。smoke 测试要覆盖「猜中 vs 关闭/换库」的交错。</li>
+    <li>结算在 Kysely 事务里：结束当前轮 → 插入得分（<code>round_id</code> unique 防重）→ upsert 成员 → 从并集选下一词、插入新轮；池空则 <code>enabled=0</code> 并返回暂停标记。</li>
+    <li>事务后回复猜中消息；发送失败只记录，不回滚。线索评分完成后按 round id 校验，轮次已变则丢弃。</li>
+    <li>普通消息的模型评分不阻塞后续猜中判定；首猜按消息到达顺序进入群队列。</li>
+    <li>重启：恢复 enabled、group_banks、当前轮、积分；目标向量懒加载。若 enabled 且无开放轮，集合非空则静默开一轮，否则自动关闭。</li>
+  </ul>
+  <h3 id="jA71BPDp">榜单查询</h3>
+  <ul id="rF6ZJIfi">
+    <li>日榜按 <code>won_date = Asia/Shanghai 今天</code>；总榜不过滤日期。</li>
+    <li>按 <code>user_openid</code> 聚合 <code>SUM(score)</code>，join <code>guess_word_members</code> 取名；按分降序、名字升序；同分并列名次（1,1,3）；显示分数排名 ≤10 的所有成员（并列可能超过 10 行）。</li>
+    <li>名字去换行/控制字符、截断 20 字；不展示 openid。Markdown 发送失败时发纯文本列表。</li>
+  </ul>
+  <h2 id="1ek4MMiF">旧插件清理</h2>
+  <ul id="xneNH0Lr">
+    <li>删除 <code>apps/server/src/plugins/keyword-bomb/</code> 整目录，以及 <code>scripts/keyword-bomb-smoke.ts</code>、<code>keyword-bomb-game-smoke.ts</code> 和 package.json 对应脚本。</li>
+    <li>删除 Dashboard <code>KeywordBombPage.tsx</code>、<code>styles/keyword-bomb.css</code>、路由、导航、<code>lib/api.ts</code> 中 keyword-bomb 类型/函数。</li>
+    <li>README、AGENTS.md 的插件说明改为 guess-word；旧 <code>docs/artideck/specs</code> 保留作历史。</li>
+    <li>旧 <code>keyword_bomb_*</code> 表保留；删除插件后不再注册旧迁移，不删表。</li>
+  </ul>
+  <h2 id="RIVETFQo">依赖、Nix 与部署</h2>
+  <ul id="BwQ_Gi92">
+    <li><code>apps/server/package.json</code> 增加 <code>onnxruntime-node</code>、<code>@huggingface/tokenizers</code>；<code>pnpm-workspace.yaml</code> 把 <code>onnxruntime-node</code> 放进 <code>ignoredBuiltDependencies</code>（不允许 postinstall）。CPU 的 <code>onnxruntime_binding.node</code> 与 <code>libonnxruntime.so.1</code> 已在 npm 包内；默认 install manifest 是 <code>cuda12</code>，允许脚本会去 NuGet 下载 CUDA 库，破坏离线/可复现。Nix 安装本来就 <code>--ignore-scripts</code>，实现时按离线方式验证。</li>
+    <li>模型不打包进 Nix store；运行时下载到 dataDir 下的 <code>data/models/</code>。Nix 服务工作目录是 dataDir，可写；首次需要网络，离线部署预放文件或设 <code>GUESS_WORD_MODEL_DIR</code>。</li>
+    <li>不新增 ConfigSchema 字段，避免 Nix 模块配置键同步检查；模型路径用 <code>getConfigDir()</code> 推导。</li>
+    <li>修改 <code>pnpm-lock.yaml</code> 后更新 <code>nix/deps.nix</code> 哈希；<code>nix build --no-link .#nokoribi-bot</code> 验证 autoPatchelf 能处理 <code>onnxruntime_binding.node</code> 与 <code>libonnxruntime.so.1</code>。</li>
+  </ul>
+  <h2 id="RVRQP7Yt">验证</h2>
+  <steps id="dNrwmULj">
+    <step id="s_jgrdjwd4" title="静态检查">
+      <p><code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code> 全绿。</p>
+    </step>
+    <step id="s_m6j9aqt2" title="游戏逻辑冒烟">
+      <p><code>pnpm --filter @nokoribi/server run test:guess-word</code>：内存 SQLite + stub scorer；覆盖默认关闭、开启、加入/移出库、并集抽词、关闭/重开、猜中结算、重复 message_id、round unique、榜单并列、权限、空库、删库 409、重启恢复。</p>
+    </step>
+    <step id="s_cbp4tojh" title="模型冒烟">
+      <p><code>test:guess-word-model</code>：真实模型下载/加载、20 条样例分档、914 字长消息分块、模型缺失/损坏失败路径；不做逐分对拍。</p>
+    </step>
+    <step id="s_q69x3j3o" title="UI 画板门禁">
+      <p>先创建 <code>guess-word-ui</code> 画板并等用户批准；批准前不写 <code>GuessWordPage.tsx</code>/<code>guess-word.css</code>。服务端/API 不受阻。</p>
+    </step>
+    <step id="s_angfo1z5" title="Dashboard 与 API">
+      <p><code>pnpm build:dashboard</code>；浏览器 1280/390 验证角色门槛、空态、新建/编辑、导入拆分/合并、删除被占用、403；API smoke 验证鉴权、校验、导入与 409。</p>
+    </step>
+    <step id="s_ix9ftsx0" title="Nix">
+      <p><code>nix build --no-link .#nokoribi-bot</code>、<code>nix flake check</code>；确认 onnxruntime 原生库可用、服务能启动。</p>
+    </step>
+    <step id="s_lj5tc8ea" title="真实 QQ">
+      <p>测试群确认 <code>/猜词</code> 开启/关闭/加库/移库权限、@ 分数/字数/猜、三档线索、Markdown 日榜/总榜、重启恢复、全量群消息接收。</p>
+    </step>
+  </steps>
+  <h2 id="2JS5ZV20">风险</h2>
+  <table id="WzowxcQ9">
+    <tr>
+      <th>
+        <p>风险</p>
+      </th>
+      <th>
+        <p>处理</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>QQ 未开启全量群消息接收，评分玩法收不到普通聊天</p>
+      </td>
+      <td>
+        <p>旧版依赖同一能力；上线前在测试群确认；收不到时只剩 @ 猜词。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>onnxruntime-node</code> 原生库在 Nix 构建/autoPatchelf 失败</p>
+      </td>
+      <td>
+        <p>实现时先跑 <code>nix build</code>；必要时用 WASM 后端或预放二进制；包约 115 MB。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>模型下载不可达或文件漂移（无 SHA-256）</p>
+      </td>
+      <td>
+        <p>加载失败记录 error 并让线索降级；可预放文件或用环境变量指向本地目录。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>QQ Markdown 兼容性</p>
+      </td>
+      <td>
+        <p>榜单 Markdown 失败降级纯文本；真机验证。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>旧 keyword-bomb 配置页删除后无法再管理旧配置</p>
+      </td>
+      <td>
+        <p>旧表保留但不迁移；升级前可自行备份数据库；新玩法不依赖旧配置。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>重复消息导致重复结算</p>
+      </td>
+      <td>
+        <p>进程内 LRU + <code>scores.round_id</code> unique；重启后极端重复仍可能重复提示，但不会重复计分。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>词库被群加入时被删除或清空</p>
+      </td>
+      <td>
+        <p>API 409/400；群侧先移出；DB 外键 restrict。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>命令词与隐藏词重名（如「分数」）</p>
+      </td>
+      <td>
+        <p>命令优先；用 <code>猜</code> 前缀显式猜；文档写清。</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="oynV6xTE">留给实现者的小决定</h2>
+  <ul id="9zue3B2F">
+    <li>组件拆分、CSS 类名、弹窗交互细节；只要保持现有 Dashboard 的视觉与响应式。</li>
+    <li>未被本文固定的日志文案、错误码、LRU 容量、模型下载超时/重试次数、队列并发上限。</li>
+    <li>导入预览的展示细节、同名词库覆盖确认的措辞；行为按本文（覆盖）。</li>
+    <li>词库名大小写/空白的应用层规范化细节；唯一性语义按「trim + 大小写不敏感」。</li>
+    <li>榜单 Markdown 的具体排版；只要包含名次、名字、分数，并遵守前 10/并列规则。</li>
+    <li>测试脚本的桩结构；不引入测试框架。</li>
+  </ul>
+  <h2 id="X8vokvVF">本次使用的材料</h2>
+  <ul id="ONEQzjkP">
+    <li>设计讨论：Artideck 文档 <code>document/guess-word-redesign</code>（本文）。UI 画板 <code>guess-word-ui</code> 待创建，是 Dashboard 实施前的独立门禁。</li>
+    <li>输入：<code>~/Downloads/bot-design.md</code>（玩法设计稿）、<code>bge_small_bot.py</code>（Python demo）、<code>word-bank.json</code>（HSK 名词/成语/聊天特挑，共 1110 词）。</li>
+    <li>模型：<code>Xenova/bge-small-zh-v1.5</code> 的 int8 ONNX 与 tokenizer；本地对拍与长消息分块已验证。</li>
+  </ul>
+  <h2 id="YpkT1Va2">批准与下一步</h2>
+  <p id="tf81lvBX">设计已于 2026-12-04 19:26 批准（<code>approve</code>）。接下来会写 <code>docs/artideck/specs/2026-12-04-guess-word-design.md</code> 指针并提交设计文档；然后先实现服务端/API，同时创建 <code>guess-word-ui</code> 画板，等 UI 画板批准后再写 Dashboard UI。</p>
+</doc>
+

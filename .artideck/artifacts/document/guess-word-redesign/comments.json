@@ -1,0 +1,1248 @@
+{
+  "version": 1,
+  "threads": [
+    {
+      "id": "v4eox_GOrK",
+      "anchor": {
+        "blockId": "-qM0g3zO",
+        "quote": "首版无后台（我的默认）：不做新的管理页，榜单只在群里查；如果第 1 项选「需要开启」，第二轮再补开关入口。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:09:54.652Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "fpDXLtOkva",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "词库管理还是在后台做，然后群内通过命令选择开启的词库，选择游戏开关，查询评分榜。",
+          "at": "2026-12-04T11:01:26.550Z"
+        },
+        {
+          "id": "zczkw8ViGn",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "按你的方向改了：Dashboard 负责词库管理（新建/编辑/导入/删除），群内用命令开关游戏、选词库、查榜单；后台不再承担每群开关。第二轮在定词库结构和命令写法。",
+          "at": "2026-12-04T11:09:33.780Z"
+        }
+      ]
+    },
+    {
+      "id": "v2W8xUwIt4",
+      "anchor": {
+        "blockId": "-qM0g3zO",
+        "quote": "锁定哈希，先用 Python 版本对拍分数。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:09:54.979Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "s8711MNHWk",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "不用严格对应，大致相同即可。python版本只是一个idea demo，不用严格对应过来",
+          "at": "2026-12-04T11:01:59.716Z"
+        },
+        {
+          "id": "R1WUXVnp3X",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "收到。评分器用 Node 实现，Python 只作 demo，不再要求逐分对拍；保留同一份模型和 40/50/60 分档，长消息按分块处理，不做字节级锁定。",
+          "at": "2026-12-04T11:09:34.130Z"
+        }
+      ]
+    },
+    {
+      "id": "6vzKS4q0nY",
+      "anchor": {
+        "blockId": "-qM0g3zO",
+        "quote": "线索与榜单都用纯文本回复原消息，不用 Markdown 或按钮。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:09:55.313Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "25Sr2hSUqr",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "榜单可以用 Markdown。线索不需要",
+          "at": "2026-12-04T11:02:19.752Z"
+        },
+        {
+          "id": "Ult3-pBygi",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已改：线索保持纯文本；胜利与榜单可以用 Markdown，榜单发送失败时降级纯文本。",
+          "at": "2026-12-04T11:09:34.514Z"
+        }
+      ]
+    },
+    {
+      "id": "a4sLExescl",
+      "anchor": {
+        "blockId": "-qM0g3zO",
+        "quote": "词库文件进仓库（约 20 KB），不依赖 ~/Downloads；榜单用群昵称、同分并列，不暴露 openid。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:09:55.647Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "gGni9CWZvO",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "词库后台配置",
+          "at": "2026-12-04T11:02:34.930Z"
+        },
+        {
+          "id": "y--HM48st3",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已改：词库由后台数据库管理，不进仓库；榜单仍用群昵称、同分并列、不暴露 openid。导入功能会接受你给的 word-bank.json。",
+          "at": "2026-12-04T11:09:49.328Z"
+        }
+      ]
+    },
+    {
+      "id": "tux9Tsgf55",
+      "anchor": {
+        "blockId": "dxpqgD6N",
+        "quote": "设计稿里没有「开局」命令，首轮是静默的；这意味着要么机器人对所有群自动开局，要么需要一个开关来选群。这个答案决定还需不需要群级配置和管理入口。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:09:55.982Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "vECBB3E9sl",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "默认对群关闭，然后需要群主/管理员打开",
+          "at": "2026-12-04T11:03:03.620Z"
+        },
+        {
+          "id": "7YkCMMCkZ-",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已改：默认关闭，群主/管理员开启并选词库；后台只做词库管理。第二轮在定具体命令和关闭/换库边界。",
+          "at": "2026-12-04T11:09:35.130Z"
+        }
+      ]
+    },
+    {
+      "id": "Ag66OC8rSc",
+      "anchor": {
+        "blockId": "2ODDugaP",
+        "quote": "",
+        "ask": "scorer-runtime",
+        "choice": "node",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:03:11.450Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "1u28wOu955",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "node",
+          "at": "2026-12-04T11:03:11.450Z"
+        }
+      ]
+    },
+    {
+      "id": "QHsdfL_H3n",
+      "anchor": {
+        "blockId": "VQx0Ujro",
+        "quote": "",
+        "ask": "scope",
+        "choice": "opt-in",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:03:13.655Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "6I5xb1gan0",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "opt-in",
+          "at": "2026-12-04T11:03:13.655Z"
+        }
+      ]
+    },
+    {
+      "id": "-DPM4NseZa",
+      "anchor": {
+        "blockId": "c9UjjhWZ",
+        "quote": "",
+        "ask": "model-delivery",
+        "choice": "nix",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:03:19.047Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "l70P_Keq88",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "nix",
+          "at": "2026-12-04T11:03:19.047Z"
+        }
+      ]
+    },
+    {
+      "id": "1gYot3YLFL",
+      "anchor": {
+        "blockId": "c9UjjhWZ",
+        "quote": "",
+        "ask": "model-delivery",
+        "choice": "repo",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:03:21.537Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "rDdTMOaY1H",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "repo",
+          "at": "2026-12-04T11:03:21.537Z"
+        }
+      ]
+    },
+    {
+      "id": "iF3v6Ys8mw",
+      "anchor": {
+        "blockId": "c9UjjhWZ",
+        "quote": "",
+        "ask": "model-delivery",
+        "choice": "nix",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:03:24.896Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "_rxhYK4rJ5",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "nix",
+          "at": "2026-12-04T11:03:24.896Z"
+        }
+      ]
+    },
+    {
+      "id": "NVVSE4TS3K",
+      "anchor": {
+        "blockId": "c9UjjhWZ",
+        "quote": "",
+        "ask": "model-delivery",
+        "choice": "download",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:03:27.616Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "ibCRN5yJZk",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "download",
+          "at": "2026-12-04T11:03:27.616Z"
+        }
+      ]
+    },
+    {
+      "id": "KDaNTKZX0z",
+      "anchor": {
+        "blockId": "ub2Qlluk",
+        "quote": "校验设计稿里的 SHA-256"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:09:56.394Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "VouX-zR0U1",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "不用SHA-256校验",
+          "at": "2026-12-04T11:03:37.077Z"
+        },
+        {
+          "id": "aMId8dc0AG",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已去掉 SHA-256 校验：首次下载后只检查文件存在且能加载；模型缓存在 data/models。",
+          "at": "2026-12-04T11:09:35.465Z"
+        }
+      ]
+    },
+    {
+      "id": "evDEXjHz-q",
+      "anchor": {
+        "blockId": "wRVCUVCX",
+        "blockIds": [
+          "wRVCUVCX",
+          "qUrtVraa"
+        ],
+        "quote": "word-bank.json 有三组：HSK 高频名词 559（几乎全是 2 字）、聊天记录特挑词语 252（2–4 字）、成语 299（4 字）。设计稿说难度待定，首版先选一个池子；同一群最近出过的词不重复。\n\n建议先用 HSK 高频名词 + 聊天记录特挑词语，2–3 字：常用词更容易被聊天内容「碰到」，线索也更自然；成语四字、语义固定，等看过实际分数分布再作为硬池加入。",
+        "textRanges": [
+          {
+            "blockId": "wRVCUVCX",
+            "quote": "word-bank.json 有三组：HSK 高频名词 559（几乎全是 2 字）、聊天记录特挑词语 252（2–4 字）、成语 299（4 字）。设计稿说难度待定，首版先选一个池子；同一群最近出过的词不重复。",
+            "start": 0
+          },
+          {
+            "blockId": "qUrtVraa",
+            "quote": "建议先用 HSK 高频名词 + 聊天记录特挑词语，2–3 字：常用词更容易被聊天内容「碰到」，线索也更自然；成语四字、语义固定，等看过实际分数分布再作为硬池加入。",
+            "start": 0
+          }
+        ]
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:09:56.779Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "j7V14I4j1s",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "词库不用进Bot仓库，通过后台添加。",
+          "at": "2026-12-04T11:04:00.797Z"
+        },
+        {
+          "id": "UlZOR9W5Z9",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "可以考虑做个导入功能。",
+          "at": "2026-12-04T11:04:09.589Z"
+        },
+        {
+          "id": "fNpK4wDU9B",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已改：词库不进 Bot 仓库，后台添加/导入；首版内容仍按 HSK+聊天特挑准备，导入时可拆分或合并。",
+          "at": "2026-12-04T11:09:35.827Z"
+        }
+      ]
+    },
+    {
+      "id": "HVkN3JHSGZ",
+      "anchor": {
+        "blockId": "OPMcBxSI",
+        "quote": "",
+        "ask": "reveal-answer",
+        "choice": "always",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:04:23.135Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "MaJLT7p_-B",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "always",
+          "at": "2026-12-04T11:04:23.135Z"
+        }
+      ]
+    },
+    {
+      "id": "M1obbH7X1C",
+      "anchor": {
+        "blockId": "oJP0f8Fh",
+        "quote": "",
+        "ask": "why-redo",
+        "choice": null,
+        "answer": "单纯做了一个新玩法替代。"
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:04:56.067Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "ztXwRE0Aho",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "单纯做了一个新玩法替代。",
+          "at": "2026-12-04T11:04:56.067Z"
+        }
+      ]
+    },
+    {
+      "id": "gaUkKo_AoB",
+      "anchor": {
+        "blockId": "k0xJ4m-_",
+        "quote": "",
+        "ask": "leaderboard-size",
+        "choice": "top10",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:06:30.978Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "Vx5EwrPaCC",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "top10",
+          "at": "2026-12-04T11:06:30.978Z"
+        }
+      ]
+    },
+    {
+      "id": "gWAK-WLs9v",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "scope",
+          "scorer-runtime",
+          "model-delivery",
+          "word-pool",
+          "reveal-answer",
+          "leaderboard-size",
+          "why-redo"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:06:33.284Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "YJRtL6l8cQ",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "Submitted the answers",
+          "at": "2026-12-04T11:06:33.284Z"
+        }
+      ]
+    },
+    {
+      "id": "ulvvupUikj",
+      "anchor": {
+        "blockId": "VQx0Ujro",
+        "quote": "",
+        "ask": "scope",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:09:13.407Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "xeNuzOcm9W",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：默认关闭，群主/管理员开启；第二轮继续定开启命令、换库与关闭边界。",
+          "at": "2026-12-04T11:09:13.407Z"
+        }
+      ]
+    },
+    {
+      "id": "bQTjtFINTt",
+      "anchor": {
+        "blockId": "2ODDugaP",
+        "quote": "",
+        "ask": "scorer-runtime",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:09:13.715Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "QQ9_Ne6WjR",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：评分器用 Node 移植；不再要求与 Python 严格对拍，Python 仅作 demo。",
+          "at": "2026-12-04T11:09:13.715Z"
+        }
+      ]
+    },
+    {
+      "id": "zhRjpryMRw",
+      "anchor": {
+        "blockId": "c9UjjhWZ",
+        "quote": "",
+        "ask": "model-delivery",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:09:14.011Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "YgQBI1x1Id",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：首次下载模型，不做 SHA-256 校验；缓存到 data/models。",
+          "at": "2026-12-04T11:09:14.011Z"
+        }
+      ]
+    },
+    {
+      "id": "Z-FeNUH6Eu",
+      "anchor": {
+        "blockId": "1xi982ej",
+        "quote": "",
+        "ask": "word-pool",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:09:14.361Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "1Yp8Re1f7G",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：词库不进仓库，改由后台管理并支持导入；首版内容按 HSK+聊天特挑准备，导入时再拆分或合并。",
+          "at": "2026-12-04T11:09:14.361Z"
+        }
+      ]
+    },
+    {
+      "id": "sfib1IxxYN",
+      "anchor": {
+        "blockId": "OPMcBxSI",
+        "quote": "",
+        "ask": "reveal-answer",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:09:14.678Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "x6WHa5FHc3",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：每次胜利回复都公布本轮答案。",
+          "at": "2026-12-04T11:09:14.678Z"
+        }
+      ]
+    },
+    {
+      "id": "x5rxZZ6XEO",
+      "anchor": {
+        "blockId": "k0xJ4m-_",
+        "quote": "",
+        "ask": "leaderboard-size",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:09:14.976Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "kE9A_2kAyN",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：榜单前 10、同分并列；榜单用 Markdown，线索保持纯文本。",
+          "at": "2026-12-04T11:09:14.976Z"
+        }
+      ]
+    },
+    {
+      "id": "w1Y2f0zvqN",
+      "anchor": {
+        "blockId": "oJP0f8Fh",
+        "quote": "",
+        "ask": "why-redo",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:09:15.341Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "nvHnGWuDrS",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：重做动机记录为用新玩法替代旧玩法，控制范围。",
+          "at": "2026-12-04T11:09:15.341Z"
+        }
+      ]
+    },
+    {
+      "id": "l1vtCiBV7t",
+      "anchor": {
+        "blockId": "EljkSkvF",
+        "quote": "",
+        "ask": "bank-model",
+        "choice": null,
+        "answer": "全局可以有多个词库，群可以开关多个"
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:11:52.701Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "sLDCnXuPHI",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "全局可以有多个词库，群可以开关多个",
+          "at": "2026-12-04T11:11:52.701Z"
+        }
+      ]
+    },
+    {
+      "id": "VM6wa6Sjpg",
+      "anchor": {
+        "blockId": "1GvZKKRA",
+        "quote": "",
+        "ask": "admin-command",
+        "choice": "slash-sub",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:06.555Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "btdd9RXIJt",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "slash-sub",
+          "at": "2026-12-04T11:12:06.555Z"
+        }
+      ]
+    },
+    {
+      "id": "gNeh5gnJMo",
+      "anchor": {
+        "blockId": "SMRYl4GZ",
+        "quote": "",
+        "ask": "switch-semantics",
+        "choice": "fresh",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:10.326Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "KnyYc3p2NW",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "fresh",
+          "at": "2026-12-04T11:12:10.326Z"
+        }
+      ]
+    },
+    {
+      "id": "8dB2-gwN6t",
+      "anchor": {
+        "blockId": "f6hI9jOe",
+        "quote": "",
+        "ask": "import-mode",
+        "choice": "split",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:23.768Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "LSVvH91TZZ",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "split",
+          "at": "2026-12-04T11:12:23.768Z"
+        }
+      ]
+    },
+    {
+      "id": "DNunbiESyP",
+      "anchor": {
+        "blockId": "f6hI9jOe",
+        "quote": "",
+        "ask": "import-mode",
+        "choice": "prompt",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:25.357Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "JbsDpyVpSO",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "prompt",
+          "at": "2026-12-04T11:12:25.357Z"
+        }
+      ]
+    },
+    {
+      "id": "VfMEo1wx4H",
+      "anchor": {
+        "blockId": "48urzMoV",
+        "quote": "",
+        "ask": "bank-permission",
+        "choice": "role",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:31.017Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "T6CdXwM2rq",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "role",
+          "at": "2026-12-04T11:12:31.017Z"
+        }
+      ]
+    },
+    {
+      "id": "IPC5566XnH",
+      "anchor": {
+        "blockId": "NMxu0t1p",
+        "quote": "",
+        "ask": "leaderboard-surface",
+        "choice": "chat",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:44.547Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "ZBObrOstLi",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "chat",
+          "at": "2026-12-04T11:12:44.547Z"
+        }
+      ]
+    },
+    {
+      "id": "S8Wa370x1q",
+      "anchor": {
+        "blockId": "NMxu0t1p",
+        "quote": "",
+        "ask": "leaderboard-surface",
+        "choice": null,
+        "answer": "只在群里，/猜词 日榜/总榜"
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:57.239Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "-gODUMf4KY",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "只在群里，/猜词 日榜/总榜",
+          "at": "2026-12-04T11:12:57.239Z"
+        }
+      ]
+    },
+    {
+      "id": "cyzZ45D9Ol",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "bank-model",
+          "admin-command",
+          "switch-semantics",
+          "import-mode",
+          "bank-permission",
+          "leaderboard-surface"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:12:59.803Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "bs6OqIt78E",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "Submitted the answers",
+          "at": "2026-12-04T11:12:59.803Z"
+        }
+      ]
+    },
+    {
+      "id": "2H3SQeKvsn",
+      "anchor": {
+        "blockId": "EljkSkvF",
+        "quote": "",
+        "ask": "bank-model",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:14:19.761Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "zy9dwOycET",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：全局可建多个词库，群可同时开关多个。第三轮确认多库是否取并集抽词，以及逐库开关的命令语义。",
+          "at": "2026-12-04T11:14:19.761Z"
+        }
+      ]
+    },
+    {
+      "id": "gjP1Nkdwa0",
+      "anchor": {
+        "blockId": "1GvZKKRA",
+        "quote": "",
+        "ask": "admin-command",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:14:20.048Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "il4LwBAdBR",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：群管理命令用 /猜词 开启 / 关闭 / 词库 子命令。第三轮确认多词库下的开启/关闭写法。",
+          "at": "2026-12-04T11:14:20.048Z"
+        }
+      ]
+    },
+    {
+      "id": "YPpger8SY1",
+      "anchor": {
+        "blockId": "SMRYl4GZ",
+        "quote": "",
+        "ask": "switch-semantics",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:14:20.347Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "Od2jYeWkve",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：关闭丢弃当前轮；换库立即开新轮。第三轮确认增删词库时也按 fresh 处理。",
+          "at": "2026-12-04T11:14:20.347Z"
+        }
+      ]
+    },
+    {
+      "id": "cNSWj5sLQR",
+      "anchor": {
+        "blockId": "f6hI9jOe",
+        "quote": "",
+        "ask": "import-mode",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:14:20.648Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "E213ucukZM",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：导入对话框选按分类拆分或合并为一个词库。",
+          "at": "2026-12-04T11:14:20.648Z"
+        }
+      ]
+    },
+    {
+      "id": "xDBkYLGxg3",
+      "anchor": {
+        "blockId": "48urzMoV",
+        "quote": "",
+        "ask": "bank-permission",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:14:20.946Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "wefDsCUlPR",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：新增 guess-word 角色管理词库，SuperUser 放行。",
+          "at": "2026-12-04T11:14:20.946Z"
+        }
+      ]
+    },
+    {
+      "id": "2K1BG6Syu-",
+      "anchor": {
+        "blockId": "NMxu0t1p",
+        "quote": "",
+        "ask": "leaderboard-surface",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:14:21.263Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "CnnciwZ51Q",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：榜单只在群里，新增 /猜词 日榜、/猜词 总榜；第三轮确认是否保留 @机器人 旧查询作为同义命令。",
+          "at": "2026-12-04T11:14:21.263Z"
+        }
+      ]
+    },
+    {
+      "id": "l9Ww1_c_9I",
+      "anchor": {
+        "blockId": "_k804d4Z",
+        "quote": "",
+        "ask": "query-alias",
+        "choice": "slash-only",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:16:46.659Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "XjgVw2Gqgl",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "slash-only",
+          "at": "2026-12-04T11:16:46.659Z"
+        }
+      ]
+    },
+    {
+      "id": "ukAuiavtNJ",
+      "anchor": {
+        "blockId": "BzTZ7UG1",
+        "quote": "",
+        "ask": "multi-bank-switch",
+        "choice": "fresh",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:16:52.465Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "iy-94qqq-2",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "fresh",
+          "at": "2026-12-04T11:16:52.465Z"
+        }
+      ]
+    },
+    {
+      "id": "HdBjHbLIlp",
+      "anchor": {
+        "blockId": "Exg1kuxX",
+        "quote": "",
+        "ask": "bank-list-visibility",
+        "choice": "manager",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:16:57.318Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "UAudI5tHQh",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "manager",
+          "at": "2026-12-04T11:16:57.318Z"
+        }
+      ]
+    },
+    {
+      "id": "3DMQPxYYfr",
+      "anchor": {
+        "blockId": "Exg1kuxX",
+        "quote": "",
+        "ask": "bank-list-visibility",
+        "choice": "everyone",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:17:00.815Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "Aib6uYzt19",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "everyone",
+          "at": "2026-12-04T11:17:00.815Z"
+        }
+      ]
+    },
+    {
+      "id": "nKI3UR3F8q",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "multi-bank-pool",
+          "multi-bank-command",
+          "multi-bank-switch",
+          "query-alias",
+          "bank-list-visibility"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:17:01.976Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "nbboQ7A-_E",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "Submitted the answers",
+          "at": "2026-12-04T11:17:01.976Z"
+        }
+      ]
+    },
+    {
+      "id": "KUmnQzHG-5",
+      "anchor": {
+        "blockId": "fS3M8aTp",
+        "quote": "",
+        "ask": "multi-bank-pool",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:22:06.601Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "1LTcY9sBsT",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：多库并集抽词，分数按群累计；不按库拆分。",
+          "at": "2026-12-04T11:22:06.601Z"
+        }
+      ]
+    },
+    {
+      "id": "VGDeM5wnJa",
+      "anchor": {
+        "blockId": "X1U7hmc3",
+        "quote": "",
+        "ask": "multi-bank-command",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:22:06.884Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "ehhfuucR_8",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：逐库加入/移出 + 游戏总开关保留集合；移出最后一个库自动关闭。",
+          "at": "2026-12-04T11:22:06.884Z"
+        }
+      ]
+    },
+    {
+      "id": "5opSELvNqQ",
+      "anchor": {
+        "blockId": "BzTZ7UG1",
+        "quote": "",
+        "ask": "multi-bank-switch",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:22:07.184Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "00bo7-KTL0",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：加入/移出词库立即结束当前轮并从新并集开新轮。",
+          "at": "2026-12-04T11:22:07.184Z"
+        }
+      ]
+    },
+    {
+      "id": "KpXFMIwx8P",
+      "anchor": {
+        "blockId": "_k804d4Z",
+        "quote": "",
+        "ask": "query-alias",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:22:07.476Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "I5avZXqMLd",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：榜单只保留 /猜词 日榜、/猜词 总榜；不注册 @机器人 日榜/总榜。分数/字数/猜 仍按原设计走 @。",
+          "at": "2026-12-04T11:22:07.476Z"
+        }
+      ]
+    },
+    {
+      "id": "cCdL6aGQgu",
+      "anchor": {
+        "blockId": "Exg1kuxX",
+        "quote": "",
+        "ask": "bank-list-visibility",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:22:07.773Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "TshOqEiXqC",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已应用：/猜词 词库 所有群友可看；只有开关/加库/移库限群主/管理员。",
+          "at": "2026-12-04T11:22:07.773Z"
+        }
+      ]
+    },
+    {
+      "id": "6xgdS7rsfR",
+      "anchor": {
+        "blockId": "_xPWhna4",
+        "quote": "列表：词库名、词数、使用群数、更新时间；行操作编辑/删除。\n新建/编辑弹窗：名称 + 词表 textarea（一行一个），显示有效词数；保存。\n导入弹窗：选择 JSON 文件 → 客户端解析预览（分类名/词数）→ 选择拆分/合并 → 确认；同名词库覆盖需提示。\n删除确认；409 时提示「先让相关群移出该词库」。\n空态：没有词库时提示导入 word-bank.json。\n视觉沿用现有 Cyber Ice：浅蓝主色、圆角、冷光面板、深藏青；复用 tokens.css、ui.css、Gate、SaveBar 与现有页面外壳；不新增主题、字体或组件库。窄屏 390 单列，1280 桌面无横向溢出。\n新增 apps/dashboard/src/lib/guess-word-api.ts、styles/guess-word.css、pages/GuessWordPage.tsx；路由与导航接入。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-04T11:35:58.736Z",
+      "statusBy": "agent",
+      "statusName": "DeepSeek Harness",
+      "messages": [
+        {
+          "id": "dhDVaR-r3n",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "在后续UI具体开工前，请用画板向我展示UI设计，审批通过后再实施",
+          "at": "2026-12-04T11:25:54.704Z"
+        },
+        {
+          "id": "1J698-dGdG",
+          "author": "agent",
+          "name": "DeepSeek Harness",
+          "text": "已加入：Dashboard UI 开工前先出 Artideck 画板（列表/空态/新建/编辑/导入/删除/403/加载，1280/390），等你批准后再写 GuessWordPage/CSS；服务端与 API 先并行实现。文档已补 UI 门禁，并同时修了两个实现边界：所有群级变更走同一个 per-group mutation 队列；onnxruntime-node 跳过 postinstall，只用包内 CPU 二进制。",
+          "at": "2026-12-04T11:35:58.333Z"
+        }
+      ]
+    },
+    {
+      "id": "FmpC1Eq3h8",
+      "anchor": {
+        "blockId": "VkLMYznQ",
+        "quote": "",
+        "ask": "approve",
+        "choice": "approve",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:26:37.167Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "unOXbyeNAo",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "approve",
+          "at": "2026-12-04T11:26:37.167Z"
+        }
+      ]
+    },
+    {
+      "id": "cozZH8C-N3",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "approve"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-04T11:26:37.434Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "wSvb6jQeWN",
+          "author": "human",
+          "name": "Allenyou",
+          "avatar": "/api/avatar/gravatar/b71f87127fee1b1e7f68cdf2c2ee6e4197e4afbb13ed9664c6acfce54060a213",
+          "text": "Submitted the answers",
+          "at": "2026-12-04T11:26:37.434Z"
+        }
+      ]
+    }
+  ]
+}
