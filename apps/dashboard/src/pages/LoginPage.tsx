@@ -10,6 +10,8 @@ import { useHealth } from "@/hooks/useHealth";
 import type { HealthState } from "@/hooks/useHealth";
 import { ApiError } from "@/lib/api";
 
+import "@/styles/login.css";
+
 type LoginLocationState = {
     from?: {
         pathname?: string;

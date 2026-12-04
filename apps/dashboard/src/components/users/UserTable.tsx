@@ -65,18 +65,18 @@ function RoleChips({ user }: { readonly user: AuthUserSummary }) {
     const rest = user.roles.length - visible.length;
 
     return (
-        <div className="chips">
+        <div className="chip-list">
             {user.superUser ? (
-                <span className="chip chip--super">超级用户</span>
+                <span className="pill pill--accent">超级用户</span>
             ) : null}
             {visible.map((role) => (
-                <span className="chip" key={role} title={role}>
+                <span className="pill" key={role} title={role}>
                     {role}
                 </span>
             ))}
             {rest > 0 ? (
                 <span
-                    className="chip um-more"
+                    className="pill um-more"
                     title={user.roles.slice(4).join(", ")}
                 >
                     +{rest}

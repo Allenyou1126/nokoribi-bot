@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { UserCapabilities } from "@/auth/permissions";
+import { SaveBar } from "@/components/ui/SaveBar";
 import { ApiError } from "@/lib/api";
 import type { AuthTokenInfo, AuthUserSummary } from "@/lib/api";
 import { formatDate, formatRelativeTime } from "@/lib/format";
@@ -404,15 +405,13 @@ export function UserEditorModal({
                                     : "开启后立即生效。"}
                             </div>
                             {lastSuperUser ? (
-                                <p className="um-note um-note--warn">
+                                <p className="note note--warn um-note">
                                     <CircleAlert size={12} strokeWidth={1.8} />
                                     系统至少保留一个超级用户。
                                 </p>
                             ) : null}
                         </div>
-                        <div className="um-super__action">
-                            {superAction}
-                        </div>
+                        <div className="um-super__action">{superAction}</div>
                     </div>
                     {confirmRemoveSuper ? (
                         <div className="um-inline-confirm" role="alert">
@@ -449,13 +448,16 @@ export function UserEditorModal({
                 />
 
                 {actionError === null ? null : (
-                    <div className="um-error-bar" role="alert">
+                    <div
+                        className="notice notice--danger um-error-bar"
+                        role="alert"
+                    >
                         {actionError}
                     </div>
                 )}
 
                 {discardPrompt ? (
-                    <div className="um-dirty" role="alert">
+                    <div className="notice notice--warn um-dirty" role="alert">
                         <span>有未保存的角色修改。</span>
                         <div className="um-dirty__actions">
                             <button
@@ -478,8 +480,7 @@ export function UserEditorModal({
                     </div>
                 ) : null}
 
-                <div className="um-editor__footer">
-                    <span className="um-footer-note">{footerNote}</span>
+                <SaveBar className="um-editor__footer" note={footerNote}>
                     {capabilities.canManageRoles ? (
                         <>
                             <button
@@ -509,7 +510,7 @@ export function UserEditorModal({
                             关闭
                         </button>
                     )}
-                </div>
+                </SaveBar>
             </div>
         </Modal>
     );

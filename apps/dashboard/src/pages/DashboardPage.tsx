@@ -7,6 +7,8 @@ import { SessionPanel } from "@/components/SessionPanel";
 import { SystemPanel } from "@/components/SystemPanel";
 import type { AppOutletContext } from "@/layouts/AppLayout";
 
+import "@/styles/overview.css";
+
 type PageHeadProps = {
     readonly loading: boolean;
     readonly refresh: () => void;

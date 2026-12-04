@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, react/set-state-in-effect -- 图库页集中管理目录、详情、上传与多个确认/表单弹窗状态 */
+/* oxlint-disable max-lines, react/set-state-in-effect, import/max-dependencies -- 图库页集中管理目录、详情、上传与多个确认/表单弹窗状态 */
 import { Modal } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
@@ -15,6 +15,7 @@ import { useAuth } from "@/auth/useAuth";
 import { AuthedImage } from "@/components/AuthedImage";
 import { FurryDetailPanel } from "@/components/furry-image/FurryDetailPanel";
 import { FurryDirectory } from "@/components/furry-image/FurryDirectory";
+import { Gate } from "@/components/ui/Gate";
 import { ApiError } from "@/lib/api";
 import {
     createFurry,
@@ -32,6 +33,8 @@ import type {
     FurryImageSummary,
     FurrySummary,
 } from "@/lib/furry-image-api";
+
+import "@/styles/furry-image.css";
 
 const FURRY_ROLE = "furry-image";
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -155,8 +158,8 @@ function CollectionLedger({
             <span
                 className={
                     superUser
-                        ? "fi-role-chip fi-role-chip--super"
-                        : "fi-role-chip"
+                        ? "pill pill--accent fi-role"
+                        : "pill pill--primary fi-role"
                 }
             >
                 <ShieldCheck size={12} strokeWidth={1.8} />
@@ -174,54 +177,54 @@ function FurryGate({
     readonly onRetry: () => void;
 }) {
     return (
-        <section className="panel fi-gate" role="alert">
-            <div className="fi-gate__inner">
-                <span className="fi-gate__icon" aria-hidden="true">
-                    <ShieldAlert size={22} strokeWidth={1.7} />
-                </span>
-                <h2>
-                    {forbidden ? "接口拒绝了这次访问" : "需要 furry-image 角色"}
-                </h2>
-                <p>
-                    {forbidden
-                        ? "Token 有效，但服务端没有放行。角色可能刚刚被移除；重新检查一次权限。"
-                        : "让拥有 auth-role-manage 权限的成员为你的 Token 分配 furry-image 角色，或改用超级用户 Token。"}
-                </p>
-                <button
-                    className="btn btn--secondary"
-                    type="button"
-                    onClick={onRetry}
-                >
-                    <RefreshCw size={14} strokeWidth={1.8} />
-                    重新检查权限
-                </button>
-            </div>
-        </section>
+        <Gate
+            icon={ShieldAlert}
+            iconSize={22}
+            iconStrokeWidth={1.7}
+            title={forbidden ? "接口拒绝了这次访问" : "需要 furry-image 角色"}
+            tone="warn"
+            role="alert"
+            className="fi-gate"
+        >
+            <p>
+                {forbidden
+                    ? "Token 有效，但服务端没有放行。角色可能刚刚被移除；重新检查一次权限。"
+                    : "让拥有 auth-role-manage 权限的成员为你的 Token 分配 furry-image 角色，或改用超级用户 Token。"}
+            </p>
+            <button
+                className="btn btn--secondary"
+                type="button"
+                onClick={onRetry}
+            >
+                <RefreshCw size={14} strokeWidth={1.8} />
+                重新检查权限
+            </button>
+        </Gate>
     );
 }
 
 function FurryEmptyState({ onCreate }: { readonly onCreate: () => void }) {
     return (
-        <section className="panel fi-empty">
-            <div className="fi-empty__inner">
-                <span className="fi-empty__mark" aria-hidden="true">
-                    <PawPrint size={24} strokeWidth={1.6} />
-                </span>
-                <h2>图库还是空的</h2>
-                <p>
-                    新建第一只毛毛，再上传它的第一张图。之后
-                    <code> /来只毛 </code>就会从图库里抽取。
-                </p>
-                <button
-                    className="btn btn--primary"
-                    type="button"
-                    onClick={onCreate}
-                >
-                    <Plus size={14} strokeWidth={1.8} />
-                    新建第一只毛毛
-                </button>
-            </div>
-        </section>
+        <Gate
+            icon={PawPrint}
+            iconSize={24}
+            iconStrokeWidth={1.6}
+            title="图库还是空的"
+            className="fi-gate"
+        >
+            <p>
+                新建第一只毛毛，再上传它的第一张图。之后
+                <code> /来只毛 </code>就会从图库里抽取。
+            </p>
+            <button
+                className="btn btn--primary"
+                type="button"
+                onClick={onCreate}
+            >
+                <Plus size={14} strokeWidth={1.8} />
+                新建第一只毛毛
+            </button>
+        </Gate>
     );
 }
 
@@ -233,36 +236,39 @@ function FurryListError({
     readonly onRetry: () => void;
 }) {
     return (
-        <section className="panel fi-gate" role="alert">
-            <div className="fi-gate__inner">
-                <span className="fi-gate__icon" aria-hidden="true">
-                    <RefreshCw size={22} strokeWidth={1.7} />
-                </span>
-                <h2>目录没有加载出来</h2>
-                <p>{message}</p>
-                <button
-                    className="btn btn--secondary"
-                    type="button"
-                    onClick={onRetry}
-                >
-                    再试一次
-                </button>
-            </div>
-        </section>
+        <Gate
+            icon={RefreshCw}
+            iconSize={22}
+            iconStrokeWidth={1.7}
+            title="目录没有加载出来"
+            tone="warn"
+            role="alert"
+            className="fi-gate"
+        >
+            <p>{message}</p>
+            <button
+                className="btn btn--secondary"
+                type="button"
+                onClick={onRetry}
+            >
+                再试一次
+            </button>
+        </Gate>
     );
 }
 
 function FurryNoSelection() {
     return (
-        <section className="panel fi-empty fi-no-selection">
-            <div className="fi-empty__inner">
-                <span className="fi-empty__mark" aria-hidden="true">
-                    <PawPrint size={22} strokeWidth={1.6} />
-                </span>
-                <h2>选一只毛毛</h2>
-                <p>从左侧目录里挑一只，查看别名与图集。</p>
-            </div>
-        </section>
+        <Gate
+            icon={PawPrint}
+            iconSize={22}
+            iconStrokeWidth={1.6}
+            title="选一只毛毛"
+            size="tall"
+            className="fi-gate"
+        >
+            <p>从左侧目录里挑一只，查看别名与图集。</p>
+        </Gate>
     );
 }
 

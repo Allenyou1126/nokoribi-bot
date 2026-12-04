@@ -1,36 +1,87 @@
-/* oxlint-disable import/max-dependencies -- 路由集中注册所有页面入口 */
+import type { ComponentType } from "react";
 import { createBrowserRouter } from "react-router";
 
+import { AuthLoading } from "@/components/AuthLoading";
 import { RequireAuth } from "@/components/RequireAuth";
 import { AppLayout } from "@/layouts/AppLayout";
-import { DashboardPage } from "@/pages/DashboardPage";
-import { ForbiddenPage } from "@/pages/ForbiddenPage";
-import { FurryImagePage } from "@/pages/FurryImagePage";
-import { JoinApprovalPage } from "@/pages/JoinApprovalPage";
-import { KeywordBombPage } from "@/pages/KeywordBombPage";
-import { LoginPage } from "@/pages/LoginPage";
-import { NotFoundPage } from "@/pages/NotFoundPage";
-import { UsersPage } from "@/pages/UsersPage";
+
+function RouteLoading() {
+    return <AuthLoading text="正在加载…" />;
+}
+
+function lazyPage<Name extends string>(
+    load: () => Promise<Record<Name, ComponentType>>,
+    name: Name
+) {
+    return async () => {
+        const module = await load();
+        return { Component: module[name] };
+    };
+}
 
 export const router = createBrowserRouter([
     {
         path: "/login",
-        element: <LoginPage />,
+        HydrateFallback: RouteLoading,
+        lazy: lazyPage(() => import("@/pages/LoginPage"), "LoginPage"),
     },
     {
         element: <RequireAuth />,
+        HydrateFallback: RouteLoading,
         children: [
             {
                 path: "/",
                 element: <AppLayout />,
                 children: [
-                    { index: true, element: <DashboardPage /> },
-                    { path: "users", element: <UsersPage /> },
-                    { path: "furry-image", element: <FurryImagePage /> },
-                    { path: "keyword-bomb", element: <KeywordBombPage /> },
-                    { path: "join-approval", element: <JoinApprovalPage /> },
-                    { path: "forbidden", element: <ForbiddenPage /> },
-                    { path: "*", element: <NotFoundPage /> },
+                    {
+                        index: true,
+                        lazy: lazyPage(
+                            () => import("@/pages/DashboardPage"),
+                            "DashboardPage"
+                        ),
+                    },
+                    {
+                        path: "users",
+                        lazy: lazyPage(
+                            () => import("@/pages/UsersPage"),
+                            "UsersPage"
+                        ),
+                    },
+                    {
+                        path: "furry-image",
+                        lazy: lazyPage(
+                            () => import("@/pages/FurryImagePage"),
+                            "FurryImagePage"
+                        ),
+                    },
+                    {
+                        path: "keyword-bomb",
+                        lazy: lazyPage(
+                            () => import("@/pages/KeywordBombPage"),
+                            "KeywordBombPage"
+                        ),
+                    },
+                    {
+                        path: "join-approval",
+                        lazy: lazyPage(
+                            () => import("@/pages/JoinApprovalPage"),
+                            "JoinApprovalPage"
+                        ),
+                    },
+                    {
+                        path: "forbidden",
+                        lazy: lazyPage(
+                            () => import("@/pages/ForbiddenPage"),
+                            "ForbiddenPage"
+                        ),
+                    },
+                    {
+                        path: "*",
+                        lazy: lazyPage(
+                            () => import("@/pages/NotFoundPage"),
+                            "NotFoundPage"
+                        ),
+                    },
                 ],
             },
         ],

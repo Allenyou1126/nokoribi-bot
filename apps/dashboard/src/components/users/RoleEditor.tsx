@@ -1,6 +1,8 @@
-import { CircleAlert, Lock, Plus, X } from "lucide-react";
+import { CircleAlert, Lock, Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { ChangeEvent, KeyboardEvent } from "react";
+
+import { Chip, ChipList } from "@/components/ui/Chip";
 
 const ROLE_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/u;
 const MAX_ROLES = 32;
@@ -28,38 +30,6 @@ function validateRole(role: string, roles: readonly string[]): string | null {
         return `最多 ${MAX_ROLES} 个角色。`;
     }
     return null;
-}
-
-function RoleChip({
-    role,
-    editable,
-    disabled,
-    onRemove,
-}: {
-    readonly role: string;
-    readonly editable: boolean;
-    readonly disabled: boolean;
-    readonly onRemove: (role: string) => void;
-}) {
-    const handleRemove = useCallback(() => {
-        onRemove(role);
-    }, [onRemove, role]);
-
-    return (
-        <span className="um-role-chip" title={role}>
-            {role}
-            {editable ? (
-                <button
-                    type="button"
-                    aria-label={`移除角色 ${role}`}
-                    onClick={handleRemove}
-                    disabled={disabled}
-                >
-                    <X size={12} strokeWidth={1.8} />
-                </button>
-            ) : null}
-        </span>
-    );
 }
 
 function SuggestionChip({
@@ -158,25 +128,31 @@ export function RoleEditor({
                 </span>
             </div>
 
-            <div className="um-role-chips">
+            <ChipList className="um-role-chips">
                 {roles.length === 0 ? (
                     <span className="um-role-empty">无角色</span>
                 ) : (
                     roles.map((role) => (
-                        <RoleChip
+                        <Chip
                             key={role}
-                            role={role}
-                            editable={editable}
+                            shape="pill"
+                            mono
+                            dataValue={role}
+                            removeLabel={`移除角色 ${role}`}
+                            onRemove={editable ? removeRole : undefined}
                             disabled={disabled}
-                            onRemove={removeRole}
-                        />
+                            title={role}
+                            className="um-role-chip"
+                        >
+                            {role}
+                        </Chip>
                     ))
                 )}
-            </div>
+            </ChipList>
 
             {editable ? (
                 <>
-                    <div className="um-role-form">
+                    <div className="add-row um-role-form">
                         <input
                             className="input"
                             type="text"
@@ -221,12 +197,12 @@ export function RoleEditor({
                         </p>
                     )}
 
-                    <p className="um-hint">
+                    <p className="hint um-hint">
                         角色名会转为小写；最多 {MAX_ROLES} 个。
                     </p>
 
                     {isSelf ? (
-                        <p className="um-note um-note--warn">
+                        <p className="note note--warn um-note">
                             <CircleAlert size={12} strokeWidth={1.8} />
                             这是你自己的账号；保存后当前会话权限会立即更新。
                         </p>

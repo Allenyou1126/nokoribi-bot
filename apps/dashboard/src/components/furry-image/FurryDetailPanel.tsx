@@ -1,17 +1,11 @@
 /* oxlint-disable max-lines -- 上传、详情头、图集与空态共享同一组图集状态，拆分文件会增加跨文件传参 */
-import {
-    ImagePlus,
-    Images,
-    Pencil,
-    Tag,
-    Terminal,
-    Trash2,
-    X,
-} from "lucide-react";
+import { ImagePlus, Images, Pencil, Tag, Terminal, Trash2 } from "lucide-react";
 import { useCallback, useRef } from "react";
-import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent } from "react";
+import type { ChangeEvent, DragEvent, KeyboardEvent } from "react";
 
 import { FurryImageTile } from "@/components/furry-image/FurryImageTile";
+import { Chip, ChipList } from "@/components/ui/Chip";
+import { Gate } from "@/components/ui/Gate";
 import type { FurryDetail, FurryImageSummary } from "@/lib/furry-image-api";
 
 type DetailActions = {
@@ -154,43 +148,32 @@ function FurryAliasEditor({
     const handleAddAlias = useCallback(() => {
         onAddAlias();
     }, [onAddAlias]);
-    const handleRemoveAlias = useCallback(
-        (event: MouseEvent<HTMLButtonElement>) => {
-            const { alias } = event.currentTarget.dataset;
-            if (alias !== undefined) {
-                onRemoveAlias(alias);
-            }
-        },
-        [onRemoveAlias]
-    );
-
     return (
         <div className="fi-alias-editor">
             <span className="fi-label">
                 <Tag size={12} strokeWidth={1.8} />
                 别名
             </span>
-            <div className="fi-alias-list">
+            <ChipList>
                 {aliases.length === 0 ? (
                     <span className="fi-muted">还没有别名</span>
                 ) : (
                     aliases.map((alias) => (
-                        <span className="fi-alias-chip" key={alias}>
+                        <Chip
+                            key={alias}
+                            shape="pill"
+                            dataValue={alias}
+                            removeLabel={`移除别名 ${alias}`}
+                            onRemove={onRemoveAlias}
+                            disabled={busy}
+                            title={alias}
+                        >
                             {alias}
-                            <button
-                                type="button"
-                                data-alias={alias}
-                                onClick={handleRemoveAlias}
-                                disabled={busy}
-                                aria-label={`移除别名 ${alias}`}
-                            >
-                                <X size={10} strokeWidth={2} />
-                            </button>
-                        </span>
+                        </Chip>
                     ))
                 )}
-            </div>
-            <div className="fi-alias-add">
+            </ChipList>
+            <div className="add-row add-row--tight fi-alias-add">
                 <input
                     className="input"
                     type="text"
@@ -291,7 +274,7 @@ function FurryDetailHeader({
                 onAddAlias={onAddAlias}
                 onRemoveAlias={onRemoveAlias}
             />
-            <p className="fi-hint">
+            <p className="hint">
                 别名也会参与 /来只毛 的名称匹配；同一别名只能属于一只毛毛。
             </p>
         </header>
@@ -395,22 +378,24 @@ function FurryDetailError({
     }, [onRetry]);
 
     return (
-        <section className="panel fi-empty fi-detail-error" role="alert">
-            <div className="fi-empty__inner">
-                <span className="fi-empty__mark" aria-hidden="true">
-                    <Images size={22} strokeWidth={1.6} />
-                </span>
-                <h2>这只毛毛没有打开</h2>
-                <p>{message}</p>
-                <button
-                    className="btn btn--secondary"
-                    type="button"
-                    onClick={handleRetry}
-                >
-                    再试一次
-                </button>
-            </div>
-        </section>
+        <Gate
+            icon={Images}
+            iconSize={22}
+            iconStrokeWidth={1.6}
+            title="这只毛毛没有打开"
+            size="tall"
+            role="alert"
+            className="fi-gate"
+        >
+            <p>{message}</p>
+            <button
+                className="btn btn--secondary"
+                type="button"
+                onClick={handleRetry}
+            >
+                再试一次
+            </button>
+        </Gate>
     );
 }
 
@@ -436,15 +421,20 @@ export function FurryDetailPanel({
         <section className="fi-detail" aria-busy={loading}>
             <FurryDetailHeader detail={detail} actions={actions} />
             {error === null ? null : (
-                <div className="fi-detail__error-bar" role="alert">
+                <div
+                    className="notice notice--danger notice--compact fi-detail__error-bar"
+                    role="alert"
+                >
                     <span>{error}</span>
-                    <button
-                        className="text-link"
-                        type="button"
-                        onClick={onRetry}
-                    >
-                        重新同步
-                    </button>
+                    <div className="notice__actions">
+                        <button
+                            className="text-link"
+                            type="button"
+                            onClick={onRetry}
+                        >
+                            重新同步
+                        </button>
+                    </div>
                 </div>
             )}
             <FurryGallery detail={detail} actions={gallery} />

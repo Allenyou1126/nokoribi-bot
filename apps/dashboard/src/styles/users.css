@@ -1,4 +1,157 @@
-/* 用户与角色 · 页面与编辑弹窗；复用 shell.css 的页面、表格与控件。 */
+/* 用户与角色 · 页面与编辑弹窗；复用 ui.css 的页面、表格与控件。 */
+
+.stat-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.stat-card {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 13px 15px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.stat-icon {
+    display: grid;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    color: var(--color-primary-strong);
+    background: var(--color-primary-soft);
+    border-radius: 11px;
+    place-items: center;
+}
+
+.stat-label {
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 8px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.stat-value {
+    margin: 1px 0 0;
+    font-family: var(--font-mono);
+    font-size: 21px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.toolbar__spacer {
+    flex: 1;
+}
+
+.table-wrap {
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+}
+
+.table th {
+    padding: 10px 16px;
+    color: var(--color-text-muted);
+    background: var(--color-surface-raised);
+    border-bottom: 1px solid var(--color-border);
+    font-family: var(--font-mono);
+    font-size: 8px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+.table td {
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--color-border);
+    vertical-align: middle;
+}
+
+.table tr:last-child td {
+    border-bottom: 0;
+}
+
+.table tbody tr:hover {
+    background: color-mix(
+        in srgb,
+        var(--color-primary) 4%,
+        var(--color-surface)
+    );
+}
+
+.user-cell {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.user-cell__id {
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+
+.user-cell__source {
+    color: var(--color-text-muted);
+    font-size: 9.5px;
+}
+
+.icon-btn {
+    display: inline-grid;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: var(--color-text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    place-items: center;
+}
+
+.icon-btn:hover {
+    color: var(--color-text);
+    background: var(--color-surface-raised);
+}
+
+.table__muted {
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+}
+
+@media (width <= 640px) {
+    .stat-row {
+        grid-template-columns: 1fr;
+    }
+    .toolbar {
+        flex-wrap: wrap;
+    }
+    .table-wrap {
+        overflow-x: auto;
+    }
+    .table {
+        min-width: 680px;
+    }
+}
 
 /* Table ------------------------------------------------------------- */
 
@@ -96,66 +249,26 @@
     height: 30px;
 }
 
-.um-table .chip {
+.um-table .pill {
     max-width: 160px;
+    padding: 2px 7px;
     overflow: hidden;
+    font-size: 7.5px;
     text-overflow: ellipsis;
+}
+
+.um-table .chip-list {
+    gap: 4px;
 }
 
 .toolbar .select {
     max-width: 100%;
     min-width: 0;
+    padding-right: 32px;
+    font-size: 11.5px;
 }
 
 /* Page states ------------------------------------------------------- */
-
-.um-gate {
-    display: grid;
-    place-items: center;
-    min-height: 290px;
-    padding: 36px 24px;
-}
-
-.um-gate__inner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    max-width: 430px;
-    text-align: center;
-}
-
-.um-gate__icon {
-    display: grid;
-    width: 48px;
-    height: 48px;
-    margin-bottom: 14px;
-    color: var(--color-warning);
-    background: var(--color-warning-soft);
-    border: 1px solid color-mix(in srgb, var(--color-warning) 22%, transparent);
-    border-radius: var(--radius-md);
-    place-items: center;
-}
-
-.um-gate--error .um-gate__icon {
-    color: var(--color-danger);
-    background: var(--color-danger-soft);
-    border-color: color-mix(in srgb, var(--color-danger) 22%, transparent);
-}
-
-.um-gate h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 18px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-}
-
-.um-gate p {
-    margin: 7px 0 0;
-    color: var(--color-text-secondary);
-    font-size: 11.5px;
-    line-height: 1.7;
-}
 
 .um-gate__actions {
     display: flex;
@@ -165,27 +278,10 @@
     margin-top: 16px;
 }
 
-.um-loading {
-    display: grid;
-    min-height: 220px;
-    color: var(--color-text-muted);
-    font-size: 11px;
-    place-items: center;
-}
-
-.um-loading output {
-    display: block;
-}
-
 .um-list-error {
     margin: -4px 0 12px;
     padding: 8px 10px;
-    color: var(--color-danger);
-    background: var(--color-danger-soft);
-    border: 1px solid color-mix(in srgb, var(--color-danger) 20%, transparent);
     border-radius: var(--radius-sm);
-    font-size: 10.5px;
-    line-height: 1.6;
 }
 
 .um-empty-panel {
@@ -445,31 +541,14 @@
 .um-error-bar {
     margin-top: 9px;
     padding: 8px 10px;
-    color: var(--color-danger);
-    background: var(--color-danger-soft);
-    border: 1px solid color-mix(in srgb, var(--color-danger) 20%, transparent);
     border-radius: var(--radius-sm);
-    font-size: 10px;
-    line-height: 1.55;
 }
 
 .um-note {
-    display: flex;
     gap: 6px;
-    align-items: flex-start;
     margin: 9px 0 0;
-    color: var(--color-text-muted);
     font-size: 9.5px;
     line-height: 1.55;
-}
-
-.um-note svg {
-    flex: none;
-    margin-top: 1px;
-}
-
-.um-note--warn {
-    color: var(--color-warning);
 }
 
 .um-role-chips {
@@ -481,45 +560,10 @@
 }
 
 .um-role-chip {
-    display: inline-flex;
-    gap: 5px;
-    align-items: center;
-    height: 26px;
-    padding: 0 4px 0 8px;
-    color: var(--color-text-secondary);
-    background: var(--color-surface-raised);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-pill);
-    font-family: var(--font-mono);
-    font-size: 9.5px;
     max-width: 260px;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.um-role-chip button {
-    position: relative;
-    display: grid;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    color: var(--color-text-muted);
-    background: transparent;
-    border: 0;
-    border-radius: 50%;
-    place-items: center;
-}
-
-.um-role-chip button::before {
-    position: absolute;
-    inset: -4px;
-    content: "";
-}
-
-.um-role-chip button:hover {
-    color: var(--color-danger);
-    background: var(--color-danger-soft);
 }
 
 .um-role-empty {
@@ -528,23 +572,11 @@
 }
 
 .um-role-form {
-    display: flex;
-    gap: 7px;
     margin-top: 10px;
 }
 
-.um-role-form .input {
-    min-width: 0;
-    height: 36px;
-    flex: 1;
-    font-size: 11px;
-}
-
-.um-role-form .btn {
-    flex: none;
-    height: 36px;
-    padding: 0 12px;
-    font-size: 10.5px;
+.um-editor__footer {
+    margin-top: 16px;
 }
 
 .um-role-suggestions {
@@ -587,9 +619,6 @@
 
 .um-hint {
     margin: 8px 0 0;
-    color: var(--color-text-muted);
-    font-size: 9.5px;
-    line-height: 1.6;
 }
 
 .um-inline-error {
@@ -620,9 +649,6 @@
     justify-content: space-between;
     margin-top: 12px;
     padding: 9px 10px;
-    color: var(--color-warning);
-    background: var(--color-warning-soft);
-    border: 1px solid color-mix(in srgb, var(--color-warning) 22%, transparent);
     border-radius: var(--radius-sm);
     font-size: 9.5px;
     line-height: 1.5;
@@ -651,25 +677,12 @@
     font-size: 9.5px;
 }
 
-.um-editor__footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    justify-content: flex-end;
-    margin-top: 16px;
-    padding-top: 13px;
-    border-top: 1px solid var(--color-border);
-}
-
-.um-footer-note {
-    margin-right: auto;
-    color: var(--color-text-muted);
-    font-size: 9.5px;
-    line-height: 1.5;
-}
-
 @media (width <= 640px) {
+    .um-gate {
+        min-height: 240px;
+        padding: 28px 16px;
+    }
+
     .um-table {
         table-layout: auto;
     }
@@ -703,22 +716,8 @@
         display: none;
     }
 
-    .um-gate,
     .um-empty-panel {
         min-height: 240px;
         padding: 28px 16px;
-    }
-
-    .um-editor__footer {
-        justify-content: stretch;
-    }
-
-    .um-footer-note {
-        width: 100%;
-        margin-right: 0;
-    }
-
-    .um-editor__footer .btn {
-        flex: 1;
     }
 }

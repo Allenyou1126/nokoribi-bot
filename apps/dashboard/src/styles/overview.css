@@ -1,0 +1,311 @@
+/* 概览页：服务脉冲、指标、系统信息与当前会话。 */
+
+.panel-label {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 10.5px;
+    font-weight: 500;
+}
+
+.overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.62fr) minmax(278px, 0.82fr);
+    gap: 14px;
+    align-items: stretch;
+}
+
+.pulse-card {
+    position: relative;
+    padding: 18px 22px 16px;
+    overflow: hidden;
+    background:
+        radial-gradient(
+            circle at 82% 18%,
+            color-mix(in srgb, var(--color-primary) 20%, transparent),
+            transparent 34%
+        ),
+        linear-gradient(
+            135deg,
+            color-mix(in srgb, var(--color-primary) 7%, var(--color-surface)),
+            var(--color-surface) 58%
+        );
+    border: 1px solid
+        color-mix(in srgb, var(--color-primary) 22%, var(--color-border));
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+}
+
+.pulse-card::before {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    content: "";
+    opacity: 0.55;
+    background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 24px 24px;
+    mask-image: linear-gradient(110deg, transparent 20%, #000 60%, #000 100%);
+}
+
+.pulse-card > * {
+    position: relative;
+    z-index: 1;
+}
+
+.pulse-card__top {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.pulse-card__main {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+}
+
+.pulse-card__status {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 40px;
+    font-weight: 600;
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+}
+
+.pulse-card__meta {
+    margin: 7px 0 0;
+    color: var(--color-text-secondary);
+    font-size: 12px;
+}
+
+.pulse-card__meta .mono {
+    color: var(--color-text-muted);
+}
+
+.signal {
+    position: relative;
+    display: grid;
+    flex: none;
+    width: 98px;
+    height: 98px;
+    place-items: center;
+}
+
+.signal::before,
+.signal::after {
+    position: absolute;
+    content: "";
+    border: 1px solid color-mix(in srgb, var(--color-primary) 28%, transparent);
+    border-radius: 50%;
+}
+
+.signal::before {
+    inset: 0;
+}
+
+.signal::after {
+    inset: 16px;
+    border-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+
+.signal__dot {
+    width: 15px;
+    height: 15px;
+    background: var(--color-primary);
+    border-radius: 50%;
+    box-shadow:
+        0 0 0 7px color-mix(in srgb, var(--color-primary) 12%, transparent),
+        0 0 26px color-mix(in srgb, var(--color-primary) 55%, transparent);
+}
+
+.metric-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.metric-tile {
+    padding: 10px 12px;
+    background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.metric-tile__label {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    margin: 0 0 3px;
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 8px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.metric-tile__value {
+    margin: 0;
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.metric-tile__value small {
+    margin-left: 3px;
+    color: var(--color-text-muted);
+    font-family: var(--font-sans);
+    font-size: 10px;
+}
+
+.pulse-card__actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+}
+
+.info-panel {
+    display: flex;
+    flex-direction: column;
+}
+
+.info-panel .panel__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+}
+
+.info-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-evenly;
+    margin: 0;
+}
+
+.info-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 9px 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.info-row:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.info-row dt {
+    color: var(--color-text-muted);
+    font-size: 11px;
+}
+
+.info-row dd {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.5;
+    text-align: right;
+}
+
+.info-panel__foot {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+}
+
+.session-panel {
+    margin-top: 14px;
+}
+
+.session-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+}
+
+.session-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 18px;
+    border-left: 1px solid var(--color-border);
+}
+
+.session-item:first-child {
+    padding-left: 0;
+    border-left: 0;
+}
+
+.session-label {
+    color: var(--color-text-muted);
+    font-size: 10px;
+}
+
+.session-value {
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.signal--loading .signal__dot {
+    background: var(--color-warning);
+    box-shadow:
+        0 0 0 7px color-mix(in srgb, var(--color-warning) 12%, transparent),
+        0 0 26px color-mix(in srgb, var(--color-warning) 45%, transparent);
+}
+
+.signal--loading::before,
+.signal--loading::after {
+    border-color: color-mix(in srgb, var(--color-warning) 26%, transparent);
+}
+
+.signal--offline .signal__dot {
+    background: var(--color-danger);
+    box-shadow:
+        0 0 0 7px color-mix(in srgb, var(--color-danger) 12%, transparent),
+        0 0 26px color-mix(in srgb, var(--color-danger) 38%, transparent);
+}
+
+.signal--offline::before,
+.signal--offline::after {
+    border-color: color-mix(in srgb, var(--color-danger) 26%, transparent);
+}
+
+@media (width <= 980px) {
+    .overview-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (width <= 640px) {
+    .pulse-card {
+        padding: 18px;
+    }
+    .pulse-card__main {
+        align-items: flex-start;
+    }
+    .pulse-card__status {
+        font-size: 31px;
+    }
+    .signal {
+        width: 72px;
+        height: 72px;
+    }
+    .metric-row {
+        grid-template-columns: 1fr;
+    }
+}

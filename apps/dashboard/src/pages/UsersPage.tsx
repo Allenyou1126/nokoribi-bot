@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines, react/set-state-in-effect, react/exhaustive-effect-dependencies -- 页面集中管理用户列表、权限门禁与编辑弹窗状态 */
+/* oxlint-disable max-lines, react/set-state-in-effect, react/exhaustive-effect-dependencies, import/max-dependencies -- 页面集中管理用户列表、权限门禁与编辑弹窗状态 */
 import { notifications } from "@mantine/notifications";
 import {
     ArrowLeft,
@@ -17,11 +17,14 @@ import { Link } from "react-router";
 
 import { capabilitiesFor } from "@/auth/permissions";
 import { useAuth } from "@/auth/useAuth";
+import { Gate } from "@/components/ui/Gate";
 import { UserEditorModal } from "@/components/users/UserEditorModal";
 import { UserTable } from "@/components/users/UserTable";
 import { ApiError } from "@/lib/api";
 import type { AuthUserSummary } from "@/lib/api";
 import { fetchRoleCatalog, fetchUsers } from "@/lib/users-api";
+
+import "@/styles/users.css";
 
 const NO_ROLE_FILTER = "__none__";
 
@@ -194,7 +197,7 @@ function UserToolbar({
                 />
             </label>
             <select
-                className="select"
+                className="select select--pill"
                 value={roleFilter}
                 onChange={handleRole}
                 aria-label="按角色筛选"
@@ -221,62 +224,63 @@ function AccessGate({
     readonly onRetry: () => void;
 }) {
     return (
-        <section className="panel um-gate">
-            <div className="um-gate__inner">
-                <span className="um-gate__icon">
-                    <ShieldAlert size={24} strokeWidth={1.8} />
-                </span>
-                <h2>权限不足</h2>
-                <p>
-                    你没有查看用户与角色的权限。请联系管理员为你的账号开通权限。
-                </p>
-                <div className="um-gate__actions">
-                    <button
-                        className="btn btn--secondary"
-                        type="button"
-                        onClick={onRetry}
-                        disabled={retrying}
-                    >
-                        <RefreshCw size={14} strokeWidth={1.8} />
-                        {retrying ? "检查中…" : "重新检查权限"}
-                    </button>
-                    <Link className="btn btn--ghost" to="/">
-                        <ArrowLeft size={14} strokeWidth={1.8} />
-                        回到概览
-                    </Link>
-                </div>
+        <Gate
+            icon={ShieldAlert}
+            iconSize={24}
+            title="权限不足"
+            size="compact"
+            tone="warn"
+            className="um-gate"
+        >
+            <p>你没有查看用户与角色的权限。请联系管理员为你的账号开通权限。</p>
+            <div className="um-gate__actions">
+                <button
+                    className="btn btn--secondary"
+                    type="button"
+                    onClick={onRetry}
+                    disabled={retrying}
+                >
+                    <RefreshCw size={14} strokeWidth={1.8} />
+                    {retrying ? "检查中…" : "重新检查权限"}
+                </button>
+                <Link className="btn btn--ghost" to="/">
+                    <ArrowLeft size={14} strokeWidth={1.8} />
+                    回到概览
+                </Link>
             </div>
-        </section>
+        </Gate>
     );
 }
 
 function ErrorPanel({ onRetry }: { readonly onRetry: () => void }) {
     return (
-        <section className="panel um-gate um-gate--error" role="alert">
-            <div className="um-gate__inner">
-                <span className="um-gate__icon">
-                    <CircleAlert size={24} strokeWidth={1.8} />
-                </span>
-                <h2>无法加载用户</h2>
-                <p>请求 API 失败，请稍后重试。</p>
-                <div className="um-gate__actions">
-                    <button
-                        className="btn btn--secondary"
-                        type="button"
-                        onClick={onRetry}
-                    >
-                        <RefreshCw size={14} strokeWidth={1.8} />
-                        重试
-                    </button>
-                </div>
+        <Gate
+            icon={CircleAlert}
+            iconSize={24}
+            title="无法加载用户"
+            size="compact"
+            tone="error"
+            role="alert"
+            className="um-gate"
+        >
+            <p>请求 API 失败，请稍后重试。</p>
+            <div className="um-gate__actions">
+                <button
+                    className="btn btn--secondary"
+                    type="button"
+                    onClick={onRetry}
+                >
+                    <RefreshCw size={14} strokeWidth={1.8} />
+                    重试
+                </button>
             </div>
-        </section>
+        </Gate>
     );
 }
 
 function LoadingPanel() {
     return (
-        <section className="panel um-loading">
+        <section className="panel loading">
             <output>正在加载用户…</output>
         </section>
     );
@@ -545,7 +549,10 @@ export function UsersPage() {
                         loading={false}
                     />
                     {listState === "error" ? (
-                        <p className="um-list-error" role="alert">
+                        <p
+                            className="notice notice--danger um-list-error"
+                            role="alert"
+                        >
                             请求 API 失败，请稍后重试。
                         </p>
                     ) : null}

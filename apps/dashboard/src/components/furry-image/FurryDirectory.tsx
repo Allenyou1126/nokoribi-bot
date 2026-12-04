@@ -136,16 +136,21 @@ export function FurryDirectory({
             </div>
 
             {error !== null && furries.length > 0 ? (
-                <div className="fi-directory__error-bar" role="alert">
+                <div
+                    className="notice notice--danger notice--compact fi-directory__error-bar"
+                    role="alert"
+                >
                     <span>{error}</span>
-                    <button
-                        className="text-link"
-                        type="button"
-                        onClick={onRetry}
-                    >
-                        <RefreshCw size={12} strokeWidth={1.8} />
-                        重试
-                    </button>
+                    <div className="notice__actions">
+                        <button
+                            className="text-link"
+                            type="button"
+                            onClick={onRetry}
+                        >
+                            <RefreshCw size={12} strokeWidth={1.8} />
+                            重试
+                        </button>
+                    </div>
                 </div>
             ) : null}
 

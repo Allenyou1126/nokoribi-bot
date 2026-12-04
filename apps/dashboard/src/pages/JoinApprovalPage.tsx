@@ -12,8 +12,12 @@ import {
     Users,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
 
+import { Chip, ChipList } from "@/components/ui/Chip";
+import { Gate } from "@/components/ui/Gate";
+import { SaveBar } from "@/components/ui/SaveBar";
+import { Switch } from "@/components/ui/Switch";
 import {
     ApiError,
     fetchJoinApprovalConfig,
@@ -26,8 +30,17 @@ import type {
     JoinApprovalGroup,
 } from "@/lib/api";
 
+import "@/styles/join-approval.css";
+
 const MAX_KEYWORDS = 200;
 const MAX_KEYWORD_LENGTH = 100;
+
+const SAVE_NOTE = (
+    <>
+        <ShieldCheck size={13} strokeWidth={1.8} />
+        保存后立即生效；关闭总开关不会删除条件。
+    </>
+);
 
 type JoinApprovalForm = {
     keywordsEnabled: boolean;
@@ -104,44 +117,14 @@ function PageGate({
 }) {
     const Icon = GATE_ICONS[icon];
     return (
-        <section className="panel ja-gate">
-            <div className="ja-gate__inner">
-                <span
-                    className={`ja-gate__icon${
-                        icon === "denied" ? " ja-gate__icon--warn" : ""
-                    }`}
-                >
-                    <Icon size={20} strokeWidth={1.8} />
-                </span>
-                <h2>{title}</h2>
-                <div className="ja-gate__text">{children}</div>
-            </div>
-        </section>
-    );
-}
-
-function KeywordChip({
-    keyword,
-    disabled,
-    onRemove,
-}: {
-    readonly keyword: string;
-    readonly disabled: boolean;
-    readonly onRemove: (event: MouseEvent<HTMLButtonElement>) => void;
-}) {
-    return (
-        <span className="ja-chip">
-            {keyword}
-            <button
-                type="button"
-                data-keyword={keyword}
-                aria-label={`移除关键词 ${keyword}`}
-                onClick={onRemove}
-                disabled={disabled}
-            >
-                ×
-            </button>
-        </span>
+        <Gate
+            icon={Icon}
+            title={title}
+            tone={icon === "denied" ? "warn" : "default"}
+            className="ja-gate"
+        >
+            {children}
+        </Gate>
     );
 }
 
@@ -328,19 +311,12 @@ export function JoinApprovalPage() {
         [addKeyword]
     );
 
-    const handleRemoveKeyword = useCallback(
-        (event: MouseEvent<HTMLButtonElement>) => {
-            const { keyword } = event.currentTarget.dataset;
-            if (keyword === undefined) {
-                return;
-            }
-            setForm((current) => ({
-                ...current,
-                keywords: current.keywords.filter((item) => item !== keyword),
-            }));
-        },
-        []
-    );
+    const handleRemoveKeyword = useCallback((keyword: string) => {
+        setForm((current) => ({
+            ...current,
+            keywords: current.keywords.filter((item) => item !== keyword),
+        }));
+    }, []);
 
     const handleKeywordsEnabled = useCallback(
         (event: ChangeEvent<HTMLInputElement>) => {
@@ -489,7 +465,7 @@ export function JoinApprovalPage() {
 
             {groupsState === "ready" && permissionErrors > 0 ? (
                 <div className="ja-top-warning">
-                    <div className="ja-banner ja-banner--warn">
+                    <div className="notice notice--warn">
                         <CircleAlert size={15} strokeWidth={1.8} />
                         <span>
                             {permissionErrors}
@@ -500,7 +476,7 @@ export function JoinApprovalPage() {
             ) : null}
 
             {groupsState === "loading" ? (
-                <output className="ja-status-text">正在加载可管理的群…</output>
+                <output className="status-text">正在加载可管理的群…</output>
             ) : null}
 
             {groupsState === "error" ? (
@@ -535,7 +511,7 @@ export function JoinApprovalPage() {
             {groupsState === "ready" && groups.length > 0 ? (
                 <div className="ja-workspace-content">
                     {configState === "disabled" ? (
-                        <div className="ja-banner ja-banner--off">
+                        <div className="notice notice--info">
                             <Info size={15} strokeWidth={1.8} />
                             <span>
                                 自动审批已关闭。条件会保留，开启后生效。
@@ -544,7 +520,7 @@ export function JoinApprovalPage() {
                     ) : null}
 
                     {configState === "unconfigured" ? (
-                        <div className="ja-banner ja-banner--unconfigured">
+                        <div className="notice notice--warn">
                             <CircleAlert size={15} strokeWidth={1.8} />
                             <span>
                                 这个群还没有配置。设置条件并保存后，即可打开自动审批。
@@ -553,7 +529,7 @@ export function JoinApprovalPage() {
                     ) : null}
 
                     {configState === "enabled" && !activeForm ? (
-                        <div className="ja-banner ja-banner--warn">
+                        <div className="notice notice--warn">
                             <CircleAlert size={15} strokeWidth={1.8} />
                             <span>
                                 开启自动审批前，请先启用关键词条件并至少添加一个关键词。
@@ -565,7 +541,7 @@ export function JoinApprovalPage() {
                         <span className="ja-context__label">当前群组</span>
                         <div className="ja-group-field">
                             <select
-                                className="ja-select"
+                                className="select"
                                 value={selectedGroupId}
                                 onChange={handleGroupChange}
                                 disabled={busy}
@@ -596,30 +572,18 @@ export function JoinApprovalPage() {
                                     />
                                     <span>{statusLabel}</span>
                                 </span>
-                                <label className="ja-switch">
-                                    <span>自动审批</span>
-                                    <input
-                                        className="ja-switch__input"
-                                        type="checkbox"
-                                        checked={configState === "enabled"}
-                                        onChange={handleToggle}
-                                        disabled={
-                                            busy || configState === "loading"
-                                        }
-                                    />
-                                    <span
-                                        className="ja-switch__track"
-                                        aria-hidden="true"
-                                    />
-                                </label>
+                                <Switch
+                                    label="自动审批"
+                                    checked={configState === "enabled"}
+                                    onChange={handleToggle}
+                                    disabled={busy || configState === "loading"}
+                                />
                             </>
                         ) : null}
                     </div>
 
                     {configState === "loading" ? (
-                        <output className="ja-status-text">
-                            正在读取群配置…
-                        </output>
+                        <output className="status-text">正在读取群配置…</output>
                     ) : null}
 
                     {configState === "denied" ? (
@@ -651,7 +615,7 @@ export function JoinApprovalPage() {
                             <div className="panel__head">
                                 <div className="ja-panel__title-wrap">
                                     <h2 className="panel__title">审批条件</h2>
-                                    <span className="ja-panel__badge">
+                                    <span className="pill pill--primary">
                                         {activeConditions} 个条件启用
                                     </span>
                                 </div>
@@ -660,7 +624,7 @@ export function JoinApprovalPage() {
                                 </span>
                             </div>
                             <div className="panel__body">
-                                <div className="ja-summary">
+                                <div className="note note--boxed">
                                     <Info size={14} strokeWidth={1.8} />
                                     <span>
                                         满足全部已开启条件时自动通过；未命中的申请不会自动拒绝。
@@ -680,63 +644,55 @@ export function JoinApprovalPage() {
                                                 <h3>加群备注关键词</h3>
                                                 <p>命中任意一个即通过</p>
                                             </div>
-                                            <label className="ja-switch ja-switch--sm">
-                                                <span>启用</span>
-                                                <input
-                                                    className="ja-switch__input"
-                                                    type="checkbox"
-                                                    checked={
-                                                        form.keywordsEnabled
-                                                    }
-                                                    onChange={
-                                                        handleKeywordsEnabled
-                                                    }
-                                                    disabled={busy}
-                                                />
-                                                <span
-                                                    className="ja-switch__track"
-                                                    aria-hidden="true"
-                                                />
-                                            </label>
+                                            <Switch
+                                                label="启用"
+                                                size="sm"
+                                                checked={form.keywordsEnabled}
+                                                onChange={handleKeywordsEnabled}
+                                                disabled={busy}
+                                            />
                                         </header>
                                         <div className="ja-condition__body">
-                                            <div className="ja-label-row">
-                                                <span className="ja-label">
+                                            <div className="field__head">
+                                                <span className="field__label">
                                                     关键词
                                                 </span>
                                                 {form.keywords.length > 0 ? (
-                                                    <span className="ja-sublabel">
+                                                    <span className="field__meta">
                                                         {form.keywords.length} /{" "}
                                                         {MAX_KEYWORDS}
                                                     </span>
                                                 ) : null}
                                             </div>
                                             {form.keywords.length > 0 ? (
-                                                <div className="ja-chips">
+                                                <ChipList>
                                                     {form.keywords.map(
                                                         (keyword) => (
-                                                            <KeywordChip
+                                                            <Chip
                                                                 key={keyword}
-                                                                keyword={
+                                                                dataValue={
                                                                     keyword
+                                                                }
+                                                                removeLabel={`移除关键词 ${keyword}`}
+                                                                onRemove={
+                                                                    handleRemoveKeyword
                                                                 }
                                                                 disabled={
                                                                     !form.keywordsEnabled ||
                                                                     busy
                                                                 }
-                                                                onRemove={
-                                                                    handleRemoveKeyword
-                                                                }
-                                                            />
+                                                            >
+                                                                {keyword}
+                                                            </Chip>
                                                         )
                                                     )}
-                                                </div>
+                                                </ChipList>
                                             ) : (
-                                                <p className="ja-empty-chips">
+                                                <p className="chip-list__empty">
                                                     还没有关键词。添加一个后，保存即可创建这个群的配置。
                                                 </p>
                                             )}
-                                            <div className="ja-input-row">
+                                            <div className="add-row">
                                                 <input
                                                     className="input"
                                                     type="text"
@@ -769,7 +725,7 @@ export function JoinApprovalPage() {
                                                     添加
                                                 </button>
                                             </div>
-                                            <p className="ja-hint">
+                                            <p className="hint">
                                                 验证消息或入群问答答案中包含任意一个关键词（不区分大小写）即通过。
                                             </p>
                                         </div>
@@ -787,22 +743,16 @@ export function JoinApprovalPage() {
                                                 <h3>QQ 等级下限</h3>
                                                 <p>按申请人 QQ 等级筛选</p>
                                             </div>
-                                            <label className="ja-switch ja-switch--sm ja-switch--disabled">
-                                                <span>启用</span>
-                                                <input
-                                                    className="ja-switch__input"
-                                                    type="checkbox"
-                                                    disabled
-                                                />
-                                                <span
-                                                    className="ja-switch__track"
-                                                    aria-hidden="true"
-                                                />
-                                            </label>
+                                            <Switch
+                                                label="启用"
+                                                size="sm"
+                                                checked={false}
+                                                disabled
+                                            />
                                         </header>
                                         <div className="ja-condition__body">
-                                            <div className="ja-label-row">
-                                                <span className="ja-badge ja-badge--warn">
+                                            <div className="field__head">
+                                                <span className="pill pill--warning">
                                                     暂不可用
                                                 </span>
                                             </div>
@@ -813,7 +763,7 @@ export function JoinApprovalPage() {
                                                 aria-label="QQ 等级阈值（暂不可用）"
                                                 disabled
                                             />
-                                            <p className="ja-hint">
+                                            <p className="hint">
                                                 官方 Bot 接口暂不提供申请人 QQ
                                                 等级，此条件暂不可用。接入等级数据后再开放。
                                             </p>
@@ -821,14 +771,7 @@ export function JoinApprovalPage() {
                                     </article>
                                 </div>
 
-                                <div className="ja-savebar">
-                                    <p className="ja-savebar__note">
-                                        <ShieldCheck
-                                            size={13}
-                                            strokeWidth={1.8}
-                                        />
-                                        保存后立即生效；关闭总开关不会删除条件。
-                                    </p>
+                                <SaveBar note={SAVE_NOTE}>
                                     <button
                                         className="btn btn--primary"
                                         type="button"
@@ -838,7 +781,7 @@ export function JoinApprovalPage() {
                                         <Save size={14} strokeWidth={1.8} />
                                         保存条件
                                     </button>
-                                </div>
+                                </SaveBar>
                             </div>
                         </section>
                     ) : null}

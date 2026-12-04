@@ -62,10 +62,12 @@ Nix：
 - `apps/server/src/routes/api.ts`：JSON API，当前提供 `GET /api/health`
 - `apps/server/scripts/copy-dashboard.mjs`：构建时把 `apps/dashboard/dist` 复制到 `apps/server/dist/public`
 - `apps/dashboard/`：Vite + React SPA，入口 `src/main.tsx`，路由 `src/router.tsx`
+- `apps/dashboard/src/styles/`：`tokens.css`、`base.css`、`shell.css`、`ui.css` 为入口样式；`overview.css`、`login.css`、`users.css`、`furry-image.css`、`keyword-bomb.css`、`join-approval.css` 由对应页面模块 import，随路由懒加载
+- `apps/dashboard/src/components/ui/`：`Switch`、`Chip`/`ChipList`、`Gate`、`SaveBar` 共享控件，样式集中在 `src/styles/ui.css`，页面只保留布局与状态修饰
 - `apps/dashboard/src/pages/FurryImagePage.tsx`：毛毛图库页面，调用 `/api/furry-image/*` 管理毛毛、别名与图片，需要 `furry-image` 角色
 - `apps/dashboard/src/pages/JoinApprovalPage.tsx`：入群审批设置页，调用 `/api/join-approval/*` 管理每群开关与关键词条件；等级条件为禁用占位
 - `apps/dashboard/src/pages/UsersPage.tsx`：用户与角色管理页，调用 `/api/auth/users`、`/api/auth/roles` 与角色/超级用户更新接口；查看需 SuperUser 或 `auth-user-read`，角色编辑需 `auth-role-manage`，SuperUser 编辑需 `auth-superuser-manage`
-- `apps/dashboard/src/lib/users-api.ts`：用户与角色 API 客户端；`src/auth/permissions.ts`：前端能力判断；`src/styles/users.css`：用户页与编辑弹窗样式
+- `apps/dashboard/src/lib/users-api.ts`：用户与角色 API 客户端；`src/auth/permissions.ts`：前端能力判断；`src/styles/users.css`：用户页与编辑弹窗样式（页面模块懒加载）
 - `apps/dashboard/vite.config.ts`：开发端口 5173，`/api` 代理到 `http://127.0.0.1:15156`
 - 路径别名 `@/*` → 各自应用内的 `src/*`（tsconfig paths；Server 另有 tsdown alias，Dashboard 另有 Vite alias）
 

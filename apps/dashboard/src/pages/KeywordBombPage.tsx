@@ -5,6 +5,10 @@ import { Bomb, RefreshCw, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
 
+import { Chip, ChipList } from "@/components/ui/Chip";
+import { Gate } from "@/components/ui/Gate";
+import { SaveBar } from "@/components/ui/SaveBar";
+import { Switch } from "@/components/ui/Switch";
 import {
     ApiError,
     deleteKeywordBombConfig,
@@ -12,10 +16,9 @@ import {
     fetchKeywordBombGroups,
     saveKeywordBombConfig,
 } from "@/lib/api";
-import type {
-    KeywordBombConfigInput,
-    KeywordBombGroup,
-} from "@/lib/api";
+import type { KeywordBombConfigInput, KeywordBombGroup } from "@/lib/api";
+
+import "@/styles/keyword-bomb.css";
 
 const MUTE_PRESETS = [
     { minutes: 10, label: "10 分钟" },
@@ -80,24 +83,18 @@ function GroupState({
 }) {
     const Icon = icon === "empty" ? Bomb : ShieldAlert;
     return (
-        <section className="panel kb-gate">
-            <div className="kb-gate__inner">
-                <span className="kb-gate__icon" aria-hidden="true">
-                    <Icon size={20} strokeWidth={1.8} />
-                </span>
-                <h2>{title}</h2>
-                <div className="kb-gate__text">{children}</div>
-            </div>
-        </section>
+        <Gate icon={Icon} title={title} size="short">
+            {children}
+        </Gate>
     );
 }
 
 // oxlint-disable-next-line max-lines-per-function, max-statements -- 页面集中管理群组、配置、开关和确认弹窗状态
 export function KeywordBombPage() {
     const [groups, setGroups] = useState<KeywordBombGroup[]>([]);
-    const [groupsState, setGroupsState] = useState<"loading" | "ready" | "error">(
-        "loading"
-    );
+    const [groupsState, setGroupsState] = useState<
+        "loading" | "ready" | "error"
+    >("loading");
     const [groupsError, setGroupsError] = useState<string | null>(null);
     const [selectedGroupId, setSelectedGroupId] = useState("");
     const [configState, setConfigState] = useState<ConfigState>("idle");
@@ -121,7 +118,8 @@ export function KeywordBombPage() {
             setGroups(list);
             setGroupsState("ready");
             setSelectedGroupId((current) =>
-                current !== "" && list.some((group) => group.groupId === current)
+                current !== "" &&
+                list.some((group) => group.groupId === current)
                     ? current
                     : (list[0]?.groupId ?? "")
             );
@@ -208,8 +206,16 @@ export function KeywordBombPage() {
         if (value === "") {
             return;
         }
-        if (form.keywords.some((item) => item.toLowerCase() === value.toLowerCase())) {
-            notifications.show({ title: "已存在", message: value, color: "yellow" });
+        if (
+            form.keywords.some(
+                (item) => item.toLowerCase() === value.toLowerCase()
+            )
+        ) {
+            notifications.show({
+                title: "已存在",
+                message: value,
+                color: "yellow",
+            });
             return;
         }
         if (value.length > 100) {
@@ -221,7 +227,11 @@ export function KeywordBombPage() {
             return;
         }
         if (form.keywords.length >= 200) {
-            notifications.show({ title: "最多 200 个炸弹词", message: "请先移除一些炸弹词", color: "red" });
+            notifications.show({
+                title: "最多 200 个炸弹词",
+                message: "请先移除一些炸弹词",
+                color: "red",
+            });
             return;
         }
         setForm((current) => ({
@@ -245,33 +255,32 @@ export function KeywordBombPage() {
         [addKeyword]
     );
 
-    const handleRemoveKeyword = useCallback(
-        (event: MouseEvent<HTMLButtonElement>) => {
-            const { keyword } = event.currentTarget.dataset;
-            if (keyword === undefined) {
-                return;
-            }
+    const handleRemoveKeyword = useCallback((keyword: string) => {
+        setForm((current) => ({
+            ...current,
+            keywords: current.keywords.filter((item) => item !== keyword),
+        }));
+    }, []);
+
+    const handleDelayMin = useCallback(
+        (event: ChangeEvent<HTMLInputElement>) => {
             setForm((current) => ({
                 ...current,
-                keywords: current.keywords.filter((item) => item !== keyword),
+                delayMinSeconds: Number(event.target.value),
             }));
         },
         []
     );
 
-    const handleDelayMin = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-        setForm((current) => ({
-            ...current,
-            delayMinSeconds: Number(event.target.value),
-        }));
-    }, []);
-
-    const handleDelayMax = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-        setForm((current) => ({
-            ...current,
-            delayMaxSeconds: Number(event.target.value),
-        }));
-    }, []);
+    const handleDelayMax = useCallback(
+        (event: ChangeEvent<HTMLInputElement>) => {
+            setForm((current) => ({
+                ...current,
+                delayMaxSeconds: Number(event.target.value),
+            }));
+        },
+        []
+    );
 
     const handleMuteMinutes = useCallback(
         (event: ChangeEvent<HTMLInputElement>) => {
@@ -300,7 +309,11 @@ export function KeywordBombPage() {
         }
         const error = validate(form);
         if (error !== null) {
-            notifications.show({ title: "无法保存", message: error, color: "red" });
+            notifications.show({
+                title: "无法保存",
+                message: error,
+                color: "red",
+            });
             return;
         }
         setBusy(true);
@@ -308,7 +321,11 @@ export function KeywordBombPage() {
             const saved = await saveKeywordBombConfig(selectedGroupId, form);
             setForm(toForm(saved));
             setConfigState("on");
-            notifications.show({ title: "游戏设置已保存", message: "新的规则已经生效", color: "teal" });
+            notifications.show({
+                title: "游戏设置已保存",
+                message: "新的规则已经生效",
+                color: "teal",
+            });
         } catch (saveError) {
             if (saveError instanceof ApiError && saveError.status === 403) {
                 setConfigState("denied");
@@ -339,7 +356,11 @@ export function KeywordBombPage() {
             const saved = await saveKeywordBombConfig(selectedGroupId, form);
             setForm(toForm(saved));
             setConfigState("on");
-            notifications.show({ title: "游戏已开启", message: "炸弹词已经埋好", color: "teal" });
+            notifications.show({
+                title: "游戏已开启",
+                message: "炸弹词已经埋好",
+                color: "teal",
+            });
         } catch (enableError) {
             if (enableError instanceof ApiError && enableError.status === 403) {
                 setConfigState("denied");
@@ -377,7 +398,11 @@ export function KeywordBombPage() {
             setForm(DEFAULT_FORM);
             setConfigState("off");
             setConfirmOpen(false);
-            notifications.show({ title: "游戏已关闭", message: "等待中的中招已取消", color: "teal" });
+            notifications.show({
+                title: "游戏已关闭",
+                message: "等待中的中招已取消",
+                color: "teal",
+            });
         } catch (deleteError) {
             if (deleteError instanceof ApiError && deleteError.status === 403) {
                 setConfigState("denied");
@@ -432,7 +457,7 @@ export function KeywordBombPage() {
             </div>
 
             {groupsState === "loading" ? (
-                <output className="kb-status-text">正在加载可管理的群…</output>
+                <output className="status-text">正在加载可管理的群…</output>
             ) : null}
 
             {groupsState === "error" ? (
@@ -453,7 +478,7 @@ export function KeywordBombPage() {
                         <span className="kb-context__label">当前群组</span>
                         <div className="kb-group-field">
                             <select
-                                className="kb-select"
+                                className="select"
                                 value={selectedGroupId}
                                 onChange={handleGroupChange}
                                 disabled={busy}
@@ -472,29 +497,19 @@ export function KeywordBombPage() {
                                 {selectedGroup?.groupId ?? ""}
                             </span>
                         </div>
-                        {configState === "denied" || configState === "error" ? null : (
-                            <label className="kb-switch">
-                                <span>游戏开启</span>
-                                <input
-                                    className="kb-switch__input"
-                                    type="checkbox"
-                                    checked={configState === "on"}
-                                    onChange={handleToggle}
-                                    disabled={
-                                        busy ||
-                                        configState === "loading"
-                                    }
-                                />
-                                <span
-                                    className="kb-switch__track"
-                                    aria-hidden="true"
-                                />
-                            </label>
+                        {configState === "denied" ||
+                        configState === "error" ? null : (
+                            <Switch
+                                label="游戏开启"
+                                checked={configState === "on"}
+                                onChange={handleToggle}
+                                disabled={busy || configState === "loading"}
+                            />
                         )}
                     </div>
 
                     {configState === "loading" ? (
-                        <output className="kb-status-text">正在读取群配置…</output>
+                        <output className="status-text">正在读取群配置…</output>
                     ) : null}
 
                     {configState === "error" ? (
@@ -523,35 +538,34 @@ export function KeywordBombPage() {
                             </div>
                             <div className="panel__body">
                                 {configState === "off" ? (
-                                    <p className="kb-note kb-note--off">
+                                    <p className="note note--off">
                                         游戏已关闭；打开开关后可修改规则。
                                     </p>
                                 ) : null}
 
-                                <div className="kb-field">
-                                    <div className="kb-field__head">
-                                        <span className="kb-label">炸弹词</span>
-                                        <span className="kb-count">
+                                <div className="field">
+                                    <div className="field__head">
+                                        <span className="field__label">
+                                            炸弹词
+                                        </span>
+                                        <span className="field__meta">
                                             {form.keywords.length} / 200
                                         </span>
                                     </div>
-                                    <div className="kb-chips">
+                                    <ChipList>
                                         {form.keywords.map((keyword) => (
-                                            <span className="kb-chip" key={keyword}>
+                                            <Chip
+                                                key={keyword}
+                                                dataValue={keyword}
+                                                removeLabel={`移除炸弹词 ${keyword}`}
+                                                onRemove={handleRemoveKeyword}
+                                                disabled={formDisabled}
+                                            >
                                                 {keyword}
-                                                <button
-                                                    type="button"
-                                                    data-keyword={keyword}
-                                                    aria-label={`移除炸弹词 ${keyword}`}
-                                                    onClick={handleRemoveKeyword}
-                                                    disabled={formDisabled}
-                                                >
-                                                    ×
-                                                </button>
-                                            </span>
+                                            </Chip>
                                         ))}
-                                    </div>
-                                    <div className="kb-input-row">
+                                    </ChipList>
+                                    <div className="add-row">
                                         <input
                                             className="input"
                                             type="text"
@@ -572,14 +586,16 @@ export function KeywordBombPage() {
                                             添加
                                         </button>
                                     </div>
-                                    <p className="kb-hint">
+                                    <p className="hint">
                                         谁在群里说出这些词，谁就中招；大小写不敏感。
                                     </p>
                                 </div>
 
                                 <div className="kb-two-col">
-                                    <div className="kb-field">
-                                        <span className="kb-label">引信时间</span>
+                                    <div className="field">
+                                        <span className="field__label">
+                                            引信时间
+                                        </span>
                                         <div className="kb-timing">
                                             <input
                                                 className="input"
@@ -604,14 +620,16 @@ export function KeywordBombPage() {
                                             />
                                             <span className="kb-unit">秒</span>
                                         </div>
-                                        <p className="kb-hint">
+                                        <p className="hint">
                                             随机等待，再执行中招禁言。
                                         </p>
                                     </div>
 
-                                    <div className="kb-field">
-                                        <span className="kb-label">中招禁言</span>
-                                        <div className="kb-input-row">
+                                    <div className="field">
+                                        <span className="field__label">
+                                            中招禁言
+                                        </span>
+                                        <div className="add-row">
                                             <input
                                                 className="input"
                                                 type="number"
@@ -624,7 +642,9 @@ export function KeywordBombPage() {
                                                 aria-label="禁言分钟数"
                                                 disabled={formDisabled}
                                             />
-                                            <span className="kb-unit">分钟</span>
+                                            <span className="kb-unit">
+                                                分钟
+                                            </span>
                                         </div>
                                         <div className="kb-presets">
                                             {MUTE_PRESETS.map((preset) => (
@@ -632,7 +652,9 @@ export function KeywordBombPage() {
                                                     className="kb-preset"
                                                     type="button"
                                                     key={preset.minutes}
-                                                    data-minutes={preset.minutes}
+                                                    data-minutes={
+                                                        preset.minutes
+                                                    }
                                                     onClick={handlePreset}
                                                     disabled={formDisabled}
                                                 >
@@ -640,19 +662,19 @@ export function KeywordBombPage() {
                                                 </button>
                                             ))}
                                         </div>
-                                        <p className="kb-hint">
+                                        <p className="hint">
                                             群主与管理员不会被禁言。
                                         </p>
                                     </div>
                                 </div>
 
-                                <p className="kb-note">
+                                <p className="note">
                                     <ShieldAlert size={13} strokeWidth={1.8} />
                                     只有群主或管理员可以修改；保存会取消该群等待中的中招。
                                 </p>
 
                                 {configState === "on" ? (
-                                    <div className="kb-savebar">
+                                    <SaveBar>
                                         <button
                                             className="btn btn--primary"
                                             type="button"
@@ -661,7 +683,7 @@ export function KeywordBombPage() {
                                         >
                                             保存游戏设置
                                         </button>
-                                    </div>
+                                    </SaveBar>
                                 ) : null}
                             </div>
                         </section>
@@ -681,7 +703,7 @@ export function KeywordBombPage() {
                 <p className="kb-modal__text">
                     关闭会删除这个群的游戏设置，并取消等待中的中招。之后可以重新开启。
                 </p>
-                <div className="kb-savebar kb-modal__actions">
+                <div className="app-modal__actions">
                     <button
                         className="btn btn--secondary"
                         type="button"
