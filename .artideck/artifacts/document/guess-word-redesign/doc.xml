@@ -398,7 +398,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   </ul>
   <h2 id="RIVETFQo">依赖、Nix 与部署</h2>
   <ul id="BwQ_Gi92">
-    <li><code>apps/server/package.json</code> 增加 <code>onnxruntime-node</code>、<code>@huggingface/tokenizers</code>；<code>pnpm-workspace.yaml</code> 把 <code>onnxruntime-node</code> 放进 <code>ignoredBuiltDependencies</code>（不允许 postinstall）。CPU 的 <code>onnxruntime_binding.node</code> 与 <code>libonnxruntime.so.1</code> 已在 npm 包内；默认 install manifest 是 <code>cuda12</code>，允许脚本会去 NuGet 下载 CUDA 库，破坏离线/可复现。Nix 安装本来就 <code>--ignore-scripts</code>，实现时按离线方式验证。</li>
+    <li><code>apps/server/package.json</code> 增加 <code>onnxruntime-node</code>、<code>@huggingface/tokenizers</code>；<code>pnpm-workspace.yaml</code> 用 pnpm 12 的 <code>allowBuilds: onnxruntime-node: false</code> 忽略 postinstall（实测 <code>ignoredBuiltDependencies</code> 仍报 ERR_PNPM_IGNORED_BUILDS）。CPU 的 <code>onnxruntime_binding.node</code> 与 <code>libonnxruntime.so.1</code> 已在 npm 包内；默认 install manifest 是 <code>cuda12</code>，允许脚本会去 NuGet 下载 CUDA 库，破坏离线/可复现。Nix 安装本来就 <code>--ignore-scripts</code>，实现时按离线方式验证。</li>
     <li>模型不打包进 Nix store；运行时下载到 dataDir 下的 <code>data/models/</code>。Nix 服务工作目录是 dataDir，可写；首次需要网络，离线部署预放文件或设 <code>GUESS_WORD_MODEL_DIR</code>。</li>
     <li>不新增 ConfigSchema 字段，避免 Nix 模块配置键同步检查；模型路径用 <code>getConfigDir()</code> 推导。</li>
     <li>修改 <code>pnpm-lock.yaml</code> 后更新 <code>nix/deps.nix</code> 哈希；<code>nix build --no-link .#nokoribi-bot</code> 验证 autoPatchelf 能处理 <code>onnxruntime_binding.node</code> 与 <code>libonnxruntime.so.1</code>。</li>
@@ -513,11 +513,20 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   </ul>
   <h2 id="X8vokvVF">本次使用的材料</h2>
   <ul id="ONEQzjkP">
-    <li>设计讨论：Artideck 文档 <code>document/guess-word-redesign</code>（本文）。UI 画板 <code>guess-word-ui</code> 待创建，是 Dashboard 实施前的独立门禁。</li>
+    <li>设计讨论：Artideck 文档 <code>document/guess-word-redesign</code>（本文）。UI 画板 <code>guess-word-ui</code> 已创建，列表选定 <code>list-table</code>、编辑选定 <code>editor-split</code>。</li>
     <li>输入：<code>~/Downloads/bot-design.md</code>（玩法设计稿）、<code>bge_small_bot.py</code>（Python demo）、<code>word-bank.json</code>（HSK 名词/成语/聊天特挑，共 1110 词）。</li>
     <li>模型：<code>Xenova/bge-small-zh-v1.5</code> 的 int8 ONNX 与 tokenizer；本地对拍与长消息分块已验证。</li>
   </ul>
   <h2 id="YpkT1Va2">批准与下一步</h2>
-  <p id="tf81lvBX">设计已于 2026-12-04 19:26 批准（<code>approve</code>）。接下来会写 <code>docs/artideck/specs/2026-12-04-guess-word-design.md</code> 指针并提交设计文档；然后先实现服务端/API，同时创建 <code>guess-word-ui</code> 画板，等 UI 画板批准后再写 Dashboard UI。</p>
+  <p id="tf81lvBX">设计已于 2026-12-04 19:26 批准（<code>approve</code>）。spec 指针、服务端/API、旧插件清理与 Dashboard UI 已按本设计实现；实现结论见下。</p>
+  <h2 id="impl">实现结论</h2>
+  <p id="Dxk7pR9D"><ref verify="guess-word" to="ObWmv1ElHhgVk3disCuPC" /> 实现提交与验证证据见验证报告。</p>
+  <p id="kQWGJiVX">实现提交：<code>acd5e63</code> 数据层 · <code>94806f2</code> 评分器 · <code>16c8a27</code> 游戏状态/结算 · <code>b5670c0</code> 命令/监听 · <code>68d4570</code> 词库 API · <code>4aa8475</code> 清理旧插件 · <code>6dfed9d</code> Dashboard。Nix 依赖哈希已按 <code>nix/deps.nix</code> 重新固定。</p>
+  <ul id="1HE1M8GC">
+    <li>验证通过：<code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code>、<code>test:auth</code>、<code>test:guess-word</code>、<code>test:guess-word-api</code>、<code>test:guess-word-model</code>、<code>test:join-approval</code>、<code>nix build --no-link .#nokoribi-bot</code>、<code>nix flake check</code>。</li>
+    <li>Dashboard 已在浏览器按 1280 与 390 核对：角色门槛、列表、双栏编辑器、导入拆分/合并、删除确认、浅色/深色；无横向溢出。</li>
+    <li>实现偏离：<code>pnpm-workspace.yaml</code> 用 <code>allowBuilds: onnxruntime-node: false</code>（不是 <code>ignoredBuiltDependencies</code>）；旧 <code>keyword_bomb_*</code> 表保留但不注册，旧插件/API/页面已删除；模型下载不做 SHA-256。</li>
+    <li>未在真实平台验证：QQ 群普通消息全量推送、Markdown 榜单在 QQ 真机的渲染、生产首次模型下载（网络/镜像）；Nix 包与 autoPatchelf 已构建验证，但未做 NixOS 部署运行。</li>
+  </ul>
 </doc>
 

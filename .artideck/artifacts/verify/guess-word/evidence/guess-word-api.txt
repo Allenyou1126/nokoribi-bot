@@ -1,0 +1,2 @@
+$ tsx scripts/guess-word-api-smoke.ts
+guess-word API smoke test passed

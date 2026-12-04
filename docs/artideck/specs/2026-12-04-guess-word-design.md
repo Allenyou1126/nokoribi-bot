@@ -5,8 +5,18 @@
 - Design: `.artideck/artifacts/document/guess-word-redesign/doc.xml`
 - Read: `node /home/allenyou/Projects/DeepSeekHarness/artideck/skills/artifacts/app/adeck.cjs get --artifact document/guess-word-redesign --detail --project-dir /home/allenyou/Projects/Nokoribi/nokoribi-bot`
 - Boards: `guess-word-ui`（`list-table` 列表 + `editor-split` 编辑，已选定）
+- Verify: `.artideck/artifacts/verify/guess-word/verify.xml`
 - Approved: 2026-12-04
 
 UI 门禁：画板已选定表格列表 + 弹窗双栏编辑器；Dashboard 按这两个 board 实现。
 
 实现设计覆盖：玩法与三档线索、默认关闭与多词库并集、`/猜词` 开启/关闭/加库/移库、`guess-word` 角色与词库后台、数据表、Node 评分器与模型下载、per-group mutation 队列、结算幂等、Markdown 榜单、旧 keyword-bomb 清理、Nix 依赖与验证步骤。
+
+## 实现结论
+
+- 实现提交：`acd5e63` 数据层、`94806f2` 评分器、`16c8a27` 游戏状态/结算、`b5670c0` 群命令/监听、`68d4570` 词库 API、`4aa8475` 清理旧 keyword-bomb、`6dfed9d` Dashboard；Nix 依赖哈希已重新固定。
+- 验证通过：`pnpm typecheck`、`pnpm lint`、`pnpm build`、`test:auth`、`test:guess-word`、`test:guess-word-api`、`test:guess-word-model`、`test:join-approval`、`nix build --no-link .#nokoribi-bot`、`nix flake check`。
+- Dashboard 已按 1280/390、浅色/深色核对列表、双栏编辑器、导入、删除确认与角色门槛。
+- 偏离：`onnxruntime-node` postinstall 用 `pnpm-workspace.yaml` 的 `allowBuilds: onnxruntime-node: false` 关闭；旧 `keyword_bomb_*` 表保留但不注册，旧插件/API/页面删除。
+- 未在真实平台验证：QQ 群全量普通消息推送、Markdown 榜单在 QQ 真机的渲染、生产首次模型下载；Nix 包已构建但未做 NixOS 部署运行。
+

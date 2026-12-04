@@ -87,5 +87,6 @@ Nix：
 - Bot 消息统一使用上游 `qq-official-bot` 的 `segment` 构建 `Sendable`，直接传给 `session.reply` 或 `ctx.bot` 的发送方法，不自定义消息段结构
 - Bot 命令注册裸名（不含 `/`）；`command-dispatcher` 统一处理前缀：群聊 @ 消息可省略 `/`，群聊非 @ 与私聊必须带 `/`
 - Nix 包通过 `nix/deps.nix` 的 `fetchPnpmDeps` 固定 pnpm store；修改 `pnpm-lock.yaml` 或 `package.json` 后，用 `nix build --no-link .#nokoribi-bot` 触发哈希不匹配并回填新的 hash
+- `guess-word` 的 `onnxruntime-node` postinstall 由 `pnpm-workspace.yaml` 的 `allowBuilds` 关闭，使用包内 CPU 二进制；不要打开，否则可能触发 CUDA 下载
 - Nix 构建会在安装阶段重装生产依赖；`apps/server/dist/node_modules` 是 tsdown 为未声明依赖复制的产物，不要用会连它一起删除的通配 `find ... -name node_modules`
 - 每次完成一次完整修改后提交到 Git，使用语义化提交（conventional commits），Commit Message 末尾以 `Assisted-By: [Agent Name]:[Model Name]` 注明所用 Agent

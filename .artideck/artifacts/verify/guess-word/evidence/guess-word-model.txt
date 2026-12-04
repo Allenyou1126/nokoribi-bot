@@ -1,0 +1,2 @@
+$ tsx scripts/guess-word-model-smoke.ts
+guess-word model smoke test passed
