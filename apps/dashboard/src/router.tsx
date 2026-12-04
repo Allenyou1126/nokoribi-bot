@@ -55,6 +55,13 @@ export const router = createBrowserRouter([
                         ),
                     },
                     {
+                        path: "guess-word",
+                        lazy: lazyPage(
+                            () => import("@/pages/GuessWordPage"),
+                            "GuessWordPage"
+                        ),
+                    },
+                    {
                         path: "join-approval",
                         lazy: lazyPage(
                             () => import("@/pages/JoinApprovalPage"),

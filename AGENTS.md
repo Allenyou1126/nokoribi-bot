@@ -67,8 +67,9 @@ Nix：
 - `apps/dashboard/src/components/ui/`：`Switch`、`Chip`/`ChipList`、`Gate`、`SaveBar` 共享控件，样式集中在 `src/styles/ui.css`，页面只保留布局与状态修饰
 - `apps/dashboard/src/pages/FurryImagePage.tsx`：毛毛图库页面，调用 `/api/furry-image/*` 管理毛毛、别名与图片，需要 `furry-image` 角色
 - `apps/dashboard/src/pages/JoinApprovalPage.tsx`：入群审批设置页，调用 `/api/join-approval/*` 管理每群开关与关键词条件；等级条件为禁用占位
+- `apps/dashboard/src/pages/GuessWordPage.tsx`：猜词词库页，调用 `/api/guess-word/banks` 管理全局词库；表格列表 + 双栏编辑器 + 导入/删除，需要 `guess-word` 角色
 - `apps/dashboard/src/pages/UsersPage.tsx`：用户与角色管理页，调用 `/api/auth/users`、`/api/auth/roles` 与角色/超级用户更新接口；查看需 SuperUser 或 `auth-user-read`，角色编辑需 `auth-role-manage`，SuperUser 编辑需 `auth-superuser-manage`
-- `apps/dashboard/src/lib/users-api.ts`：用户与角色 API 客户端；`src/auth/permissions.ts`：前端能力判断；`src/styles/users.css`：用户页与编辑弹窗样式（页面模块懒加载）
+- `apps/dashboard/src/lib/users-api.ts`：用户与角色 API 客户端；`src/lib/guess-word-api.ts`：词库管理 API 客户端；`src/auth/permissions.ts`：前端能力判断；`src/styles/users.css`：用户页与编辑弹窗样式（页面模块懒加载）
 - `apps/dashboard/vite.config.ts`：开发端口 5173，`/api` 代理到 `http://127.0.0.1:15156`
 - 路径别名 `@/*` → 各自应用内的 `src/*`（tsconfig paths；Server 另有 tsdown alias，Dashboard 另有 Vite alias）
 

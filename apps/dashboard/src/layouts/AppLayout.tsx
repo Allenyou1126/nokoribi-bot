@@ -1,6 +1,7 @@
 /* oxlint-disable max-lines, import/max-dependencies -- 布局集中管理导航、顶栏与响应式骨架，拆分会重复传递健康状态与导航开关 */
 import { useMediaQuery } from "@mantine/hooks";
 import {
+    BookOpen,
     LayoutDashboard,
     Menu,
     PawPrint,
@@ -35,6 +36,9 @@ function pageLabel(pathname: string): string {
     }
     if (pathname === "/furry-image") {
         return "毛毛图库";
+    }
+    if (pathname === "/guess-word") {
+        return "猜词";
     }
     if (pathname === "/join-approval") {
         return "入群审批";
@@ -107,7 +111,10 @@ type RailProps = {
 
 function Rail({ user, state, closeNav, inert }: RailProps) {
     const online = state.status === "online" ? state.data : undefined;
-    const { canReadUsers } = capabilitiesFor(user, user.roles);
+    const { canManageGuessWord, canReadUsers } = capabilitiesFor(
+        user,
+        user.roles
+    );
 
     return (
         <aside
@@ -153,6 +160,20 @@ function Rail({ user, state, closeNav, inert }: RailProps) {
                     />
                     <span className="rail__label">毛毛图库</span>
                 </NavLink>
+                {canManageGuessWord ? (
+                    <NavLink
+                        className="rail__link"
+                        to="/guess-word"
+                        onClick={closeNav}
+                    >
+                        <BookOpen
+                            className="rail__icon"
+                            size={18}
+                            strokeWidth={1.8}
+                        />
+                        <span className="rail__label">猜词</span>
+                    </NavLink>
+                ) : null}
                 <NavLink
                     className="rail__link"
                     to="/join-approval"

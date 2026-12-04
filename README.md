@@ -684,7 +684,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 - 长消息按 510 个内容 token 分块，取 CLS 向量加权平均；与 Python demo 的 overflow 行为一致。
 - 模型加载失败时仅线索不可用，猜中/查询仍可用；不会阻塞 Bot 启动。
 
-词库表：`guess_word_banks`、`guess_word_bank_words`、`guess_word_groups`、`guess_word_group_banks`、`guess_word_rounds`、`guess_word_scores`、`guess_word_members`。词库通过 `/api/guess-word/banks` 管理，需要 `guess-word` 角色；Dashboard 词库页在后续提交接入。
+词库表：`guess_word_banks`、`guess_word_bank_words`、`guess_word_groups`、`guess_word_group_banks`、`guess_word_rounds`、`guess_word_scores`、`guess_word_members`。词库通过 `/api/guess-word/banks` 管理，需要 `guess-word` 角色；Dashboard「猜词」页（`/guess-word`）提供表格列表、双栏编辑器（搜索/勾选/删除 + 批量粘贴追加/替换）、导入拆分/合并与使用中删除提示。
 
 ### join-approval
 
