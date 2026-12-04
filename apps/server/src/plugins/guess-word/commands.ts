@@ -28,11 +28,7 @@ function openIdOf(session: GroupMessageEvent): string | undefined {
 }
 
 function nameOf(session: GroupMessageEvent): string {
-    return (
-        session.sender.member_nickname ??
-        session.sender.user_name ??
-        "群友"
-    );
+    return session.sender.member_nickname ?? session.sender.user_name ?? "群友";
 }
 
 function parseInput(input: string | undefined): {
@@ -172,10 +168,7 @@ async function handleGuessWordCommand(
         case "日榜":
         case "总榜": {
             const scope = action === "日榜" ? "daily" : "total";
-            const entries = await game.getLeaderboard(
-                session.group_id,
-                scope
-            );
+            const entries = await game.getLeaderboard(session.group_id, scope);
             await messages.sendLeaderboard({
                 session,
                 scope,
@@ -254,7 +247,7 @@ export function registerGuessWordCommands(
             await handleGuessWordCommand(session, input, game, logger);
         });
 
-    cmd.command("分数")
+    cmd.command("猜词分数")
         .describe("查看自己在本群的今日与累计积分")
         .execute(async (session) => {
             if (!isGroupMessageEvent(session)) {
@@ -270,7 +263,7 @@ export function registerGuessWordCommands(
             await session.reply(messages.scoreText(totals));
         });
 
-    cmd.command("字数")
+    cmd.command("猜词字数")
         .describe("查看当前轮词语的字数")
         .execute(async (session) => {
             if (!isGroupMessageEvent(session)) {
@@ -285,7 +278,7 @@ export function registerGuessWordCommands(
             );
         });
 
-    cmd.command("猜")
+    cmd.command("提交猜词")
         .describe("显式提交一个猜词")
         .arg("guess", param.greedy().optional())
         .execute(async (session, { guess }) => {

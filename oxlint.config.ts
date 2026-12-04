@@ -87,6 +87,7 @@ export default defineConfig({
         "typescript/no-require-imports": "error",
         "unicorn/no-abusive-eslint-disable": "error",
         "unicorn/prefer-node-protocol": "error",
+        "unicorn/number-literal-case": "off",
         "eslint/no-restricted-imports": [
             "error",
             {

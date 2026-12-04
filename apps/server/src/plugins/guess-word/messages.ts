@@ -15,7 +15,7 @@ export const NOT_ENABLED =
     "本群还没开启猜词。群主/管理员可以用 /猜词 开启 词库名 开启。";
 export const WRONG_GUESS = "没猜中，再试试。";
 export const STALE_ROUND = "这一轮已经结束了，看看新一轮吧。";
-export const EMPTY_GUESS = "用法：@机器人 猜 你猜的词";
+export const EMPTY_GUESS = "用法：@机器人 /提交猜词 你猜的词";
 export const MISSING_MEMBER = "无法识别发送者身份，暂时无法提交答案。";
 export const NO_ROUND = "本群现在没有正在进行的猜词。";
 export const NO_BANKS = "后台还没有词库，请先在 Dashboard 添加或导入。";
@@ -52,7 +52,7 @@ export function wordCountText(wordLength: number): string {
 }
 
 export function enabledMessage(bankCount: number): string {
-    return `已开启猜词，使用已加入的 ${bankCount} 个词库。`;
+    return `已开启猜词，使用已加入的 ${bankCount} 个词库。\n\n使用 “/提交猜词 <答案>” 进行猜测吧！`;
 }
 
 export function joinedBankMessage(bankName: string): string {
@@ -143,7 +143,7 @@ function sanitizeName(name: string): string {
     const cleaned = [...name]
         .filter((char) => {
             const code = char.codePointAt(0) ?? 0;
-            return code >= 0x20 && code !== 0x7F;
+            return code >= 0x20 && code !== 0x7f;
         })
         .filter((char) => !MARKDOWN_CHARS.has(char))
         .join("")
@@ -199,7 +199,9 @@ export async function sendLeaderboard(
     }
 
     try {
-        await session.reply(segment.markdown(leaderboardMarkdown(scope, entries)));
+        await session.reply(
+            segment.markdown(leaderboardMarkdown(scope, entries))
+        );
         return;
     } catch (error) {
         logger?.warn(
