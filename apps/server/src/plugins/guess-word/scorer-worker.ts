@@ -247,17 +247,7 @@ async function score(text: string, target: Float32Array): Promise<number> {
     const dot = [...zip(target, textVec)]
         .map(([a, b]) => (a ?? 0) * (b ?? 0))
         .reduce((prev, cur) => prev + cur);
-    const targetVecLength = Math.sqrt(
-        target.map((v) => v * v).reduce((prev, cur) => prev + cur)
-    );
-    const textVecLength = Math.sqrt(
-        textVec.map((v) => v * v).reduce((prev, cur) => prev + cur)
-    );
-    const denom = targetVecLength * textVecLength;
-    if (denom === 0) {
-        return 0;
-    }
-    const clipped = (Math.max(-1, Math.min(1, dot / denom)) + 1) / 2;
+    const clipped = Math.max(-1, Math.min(1, dot));
     return Math.round(clipped * 1000) / 10;
 }
 
