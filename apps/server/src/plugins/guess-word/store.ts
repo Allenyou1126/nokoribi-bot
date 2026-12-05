@@ -72,7 +72,10 @@ function normalizeBankName(name: string): string {
     return trimmed;
 }
 
-function normalizeWords(words: readonly string[]): string[] {
+function normalizeWords(
+    words: readonly string[],
+    maxWordsPerBank: number
+): string[] {
     const normalized: string[] = [];
     const seen = new Set<string>();
 
@@ -93,9 +96,12 @@ function normalizeWords(words: readonly string[]): string[] {
         normalized.push(word);
     }
 
-    if (normalized.length > GUESS_WORD_LIMITS.maxWordsPerBank) {
+    if (
+        maxWordsPerBank > 0 &&
+        normalized.length > maxWordsPerBank
+    ) {
         throw new GuessWordValidationError(
-            `A bank can contain at most ${GUESS_WORD_LIMITS.maxWordsPerBank} words.`
+            `A bank can contain at most ${maxWordsPerBank} words.`
         );
     }
     return normalized;
@@ -306,12 +312,23 @@ export function registerGuessWordSchema(schemas: SchemaRegistry): void {
     });
 }
 
+export type GuessWordStoreOptions = {
+    /** 每库最多词数；0 表示不限制。 */
+    readonly maxWordsPerBank?: number;
+};
+
 /** 词库、词表与群-词库关系的存储层。 */
 export class GuessWordStore {
     readonly #db: Kysely<DatabaseSchema>;
+    readonly #maxWordsPerBank: number;
 
-    constructor(db: Kysely<DatabaseSchema>) {
+    constructor(
+        db: Kysely<DatabaseSchema>,
+        options: GuessWordStoreOptions = {}
+    ) {
         this.#db = db;
+        this.#maxWordsPerBank =
+            options.maxWordsPerBank ?? GUESS_WORD_LIMITS.maxWordsPerBank;
     }
 
     async listBanks(): Promise<GuessWordBankSummary[]> {
@@ -401,7 +418,10 @@ export class GuessWordStore {
 
     async createBank(input: GuessWordBankInput): Promise<GuessWordBankDetail> {
         const name = normalizeBankName(input.name);
-        const words = normalizeWords(input.words);
+        const words = normalizeWords(
+            input.words,
+            this.#maxWordsPerBank
+        );
         await this.#assertNameAvailable(name);
 
         const id = randomUUID();
@@ -449,7 +469,9 @@ export class GuessWordStore {
         }
 
         const words =
-            input.words === undefined ? undefined : normalizeWords(input.words);
+            input.words === undefined
+                ? undefined
+                : normalizeWords(input.words, this.#maxWordsPerBank);
         if (words?.length === 0) {
             const used = await this.countGroupsUsingBank(bankId);
             if (used > 0) {

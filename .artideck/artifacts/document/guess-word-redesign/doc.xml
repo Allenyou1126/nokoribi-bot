@@ -228,7 +228,7 @@
   <p id="cCNVXPEd">开启、加库、移库、胜利、跳过以及没有当前轮时的懒启动，都是新轮公告，必须包含参与方式提示。所有由群消息触发的回复（线索、猜错、胜利、跳过、查询、榜单）在发送时都用事件的 <code>message_id</code> 与 <code>msg_idx</code> 生成 QQ 引用回复；没有 <code>msg_idx</code> 的旧事件退化为普通回复。机器人主动发起的公告如果来自某条触发消息，也引用该消息。</p>
   <h3 id="topk-config">TopK 与插件配置</h3>
   <p id="mO2-lEBh">每轮维护最多 K 条相近消息（默认 10），入榜最低分默认 20；同一消息按 NFKC、空白折叠和大小写归一后去重，只保留一条。低于 <code>hintScore</code> 但入榜的消息用 🧊 提示“分数 + 新 TopK”；未入榜且低于 <code>hintScore</code> 的消息静默。TopK 仅在内存中按当前轮维护，换轮/跳过/换库/关闭清空；重启后当前轮恢复但 TopK 清空。</p>
-  <p id="jI_Ez32E">配置位于 <code>nokoribi.config.json</code> 的 <code>plugins.guess-word</code>：<code>topK</code>（1–50，默认 10）、<code>minTopScore</code>（默认 20）、<code>hintScore</code> / <code>ideaScore</code> / <code>fireScore</code>（默认 50/60/70），并要求 <code>minTopScore ≤ hintScore ≤ ideaScore ≤ fireScore</code>。非法配置拒绝启动插件。</p>
+  <p id="jI_Ez32E">配置位于 <code>nokoribi.config.json</code> 的 <code>plugins.guess-word</code>：<code>topK</code>（1–50，默认 10）、<code>maxWordsPerBank</code>（默认 5000，0 不限）、<code>minTopScore</code>（默认 20）、<code>hintScore</code> / <code>ideaScore</code> / <code>fireScore</code>（默认 50/60/70），并要求 <code>minTopScore ≤ hintScore ≤ ideaScore ≤ fireScore</code>。非法配置拒绝启动插件。</p>
   <h3 id="3821UftY">固定文案</h3>
   <ul id="Slr9BiMy">
     <li>提示：<code>{emoji}{score.toFixed(1)}分{emoji}（答案是{length}个字）</code>，emoji 按分数档：👀 / 💡 / 🔥。</li>
@@ -265,7 +265,7 @@ guess_word_banks(
 
 guess_word_bank_words(
   bank_id text not null references guess_word_banks(id) on delete cascade,
-  word text not null,             -- trim；1-64 字符；每库 &lt;= 5000
+  word text not null,             -- trim；1-64 字符；每库 ≤ maxWordsPerBank（默认 5000，0 不限）
   created_at text not null,
   primary key (bank_id, word)
 )
@@ -358,7 +358,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
        -&gt; { banks: [{ id, name, wordCount, replaced }] }
 </codeblock>
   <ul id="qLj-kpDq">
-    <li>校验用 zod：name 1–50 字、trim 后非空、大小写不敏感查重；word trim、非空、≤64 字、每库 ≤5000、去重；非法数据 400 + <code>z.prettifyError</code>。</li>
+    <li>校验用 zod：name 1–50 字、trim 后非空、大小写不敏感查重；word trim、非空、≤64 字、每库 ≤maxWordsPerBank（默认 5000，0 不限）、去重；非法数据 400 + <code>z.prettifyError</code>。</li>
     <li>导入接受 <code>{分类: string[]}</code> 或 <code>string[]</code>。split：每个顶层键建一个库；merge：全部词进 <code>name</code> 指定的一个库（默认「导入词库」）。同名词库覆盖词表，响应带 <code>replaced</code> 数量。</li>
     <li><code>usedByGroups</code> 统计 <code>guess_word_group_banks</code> 中该 bank 的行数。</li>
     <li>错误统一用现有 <code>@/libs/auth/responses</code> 的 JSON 形态；409 用 <code>c.json({error}, 409)</code>。</li>

@@ -5,20 +5,32 @@ import {
 } from "./thresholds";
 import type { GuessWordThresholds } from "./thresholds";
 import { DEFAULT_TOP_K } from "./topk";
+import { GUESS_WORD_LIMITS } from "./types";
 
 export type GuessWordSettings = GuessWordThresholds & {
     readonly topK: number;
+    readonly maxWordsPerBank: number;
 };
 
 export const DEFAULT_GUESS_WORD_CONFIG: GuessWordSettings = {
     ...DEFAULT_GUESS_WORD_THRESHOLDS,
     topK: DEFAULT_TOP_K,
+    maxWordsPerBank: GUESS_WORD_LIMITS.maxWordsPerBank,
 };
 
 const score = z.coerce.number().int().min(0).max(100);
 
 export const GuessWordConfigSchema = z
     .object({
+        /** 每个词库最多包含的词数；0 表示不限制。 */
+        maxWordsPerBank: z.coerce
+            .number()
+            .int()
+            .min(0)
+            .describe(
+                "Maximum words per bank; 0 means unlimited."
+            )
+            .default(GUESS_WORD_LIMITS.maxWordsPerBank),
         /** 每轮保留的相近词条数。 */
         topK: z.coerce
             .number()

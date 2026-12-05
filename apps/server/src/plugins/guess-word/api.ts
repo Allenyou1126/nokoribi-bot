@@ -24,7 +24,7 @@ const BASE_PATH = "/guess-word/banks";
 
 const BankNameSchema = z.string().trim().min(1).max(50);
 const WordSchema = z.string().trim().min(1).max(64);
-const WordsSchema = z.array(WordSchema).max(5000);
+const WordsSchema = z.array(WordSchema);
 
 const CreateBankSchema = z.object({
     name: BankNameSchema,

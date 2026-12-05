@@ -457,7 +457,7 @@ QQ 私聊：
 | `DELETE` | `/api/guess-word/banks/:id`   | 删除词库；仍被群加入时返回 409             |
 | `POST`   | `/api/guess-word/banks/import` | 导入词库，body `{ mode, data, name? }`     |
 
-- 名称 1–50 字符，按 trim 后大小写不敏感查重；单个词 1–64 字符，每库最多 5000 词，重复词自动去掉。
+- 名称 1–50 字符，按 trim 后大小写不敏感查重；单个词 1–64 字符，每库最多 `maxWordsPerBank` 词（默认 5000，设为 0 不限制），重复词自动去掉。
 - `import` 的 `data` 可以是 `{ "分类": ["词", ...] }` 或 `["词", ...]`；`mode` 为 `split` 时每个分类建一个词库，为 `merge` 时全部合并进 `name` 指定的词库（默认「导入词库」）。
 - 同名词库会被覆盖词表；已加入该词库的群不受影响，下一轮使用新词表。
 - 缺少/无效 Token 返回 401；没有 `guess-word` 角色返回 403；请求体非法返回 400；词库不存在返回 404；使用中删除返回 409。
@@ -689,6 +689,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
     "plugins": {
         "guess-word": {
             "topK": 10,
+            "maxWordsPerBank": 5000,
             "minTopScore": 20,
             "hintScore": 50,
             "ideaScore": 60,
@@ -699,6 +700,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 ```
 
 - `topK`：每轮保留的相近词数，1–50，默认 10；会同时影响自动提示里的列表和 `/猜词 topk`。
+- `maxWordsPerBank`：每个词库最多词数，默认 5000；设为 0 表示不限制（创建/更新/导入都会走同一个校验）。
 - `minTopScore`：进入 TopK 的最低分数，0–100，默认 20。
 - `hintScore` / `ideaScore` / `fireScore`：普通提示下界、💡 档下界、🔥 档下界，默认 50/60/70；必须满足 `minTopScore <= hintScore <= ideaScore <= fireScore`。
 - 低于 `hintScore` 但进入 TopK 的消息用 🧊 提示（带新 TopK）；低于 `hintScore` 且没进 TopK 的消息静默。

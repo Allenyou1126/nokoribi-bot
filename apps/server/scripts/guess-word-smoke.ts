@@ -341,8 +341,11 @@ async function testTopK(store: GuessWordStore): Promise<void> {
             hintScore: 20,
             ideaScore: 30,
             fireScore: 40,
+            maxWordsPerBank: 5000,
         }
     );
+    assert.equal(parseGuessWordConfig({ maxWordsPerBank: 0 }).maxWordsPerBank, 0);
+    assert.throws(() => parseGuessWordConfig({ maxWordsPerBank: -1 }));
     assert.throws(() =>
         parseGuessWordConfig({
             topK: 3,
@@ -351,6 +354,30 @@ async function testTopK(store: GuessWordStore): Promise<void> {
         })
     );
     assert.throws(() => parseGuessWordConfig({ topK: 0 }));
+}
+
+async function testBankLimits(db: Kysely<DatabaseSchema>): Promise<void> {
+    const limited = new GuessWordStore(db, { maxWordsPerBank: 2 });
+    await assert.rejects(
+        () =>
+            limited.createBank({
+                name: "超限词库",
+                words: ["甲", "乙", "丙"],
+            }),
+        GuessWordValidationError
+    );
+    const exact = await limited.createBank({
+        name: "恰好两词",
+        words: ["甲", "乙"],
+    });
+    assert.equal(exact.words.length, 2);
+
+    const unlimited = new GuessWordStore(db, { maxWordsPerBank: 0 });
+    const unrestricted = await unlimited.createBank({
+        name: "无限词库",
+        words: ["甲", "乙", "丙"],
+    });
+    assert.equal(unrestricted.words.length, 3);
 }
 
 const COMMAND_GROUP_ID = "command-group-openid";
@@ -750,6 +777,7 @@ async function main(): Promise<void> {
 
     await testGame(store);
     await testTopK(store);
+    await testBankLimits(db);
 
     const commandRegistry = await testCommands(store);
     await testListener(store, commandRegistry);

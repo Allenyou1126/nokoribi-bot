@@ -16,7 +16,9 @@ export default definePlugin({
             getConfig().plugins["guess-word"]
         );
         registerGuessWordSchema(db.schemas);
-        const store = new GuessWordStore(db.db);
+        const store = new GuessWordStore(db.db, {
+            maxWordsPerBank: settings.maxWordsPerBank,
+        });
         const scorer = new GuessWordScorer({ logger });
         const game = new GuessWordGame({
             store,
