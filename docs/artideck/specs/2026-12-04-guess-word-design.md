@@ -14,7 +14,7 @@ UI 门禁：画板已选定表格列表 + 弹窗双栏编辑器；Dashboard 按�
 
 ## 实现结论
 
-- 实现提交：`acd5e63` 数据层、`94806f2` 评分器、`16c8a27` 游戏状态/结算、`b5670c0` 群命令/监听、`68d4570` 词库 API、`4aa8475` 清理旧 keyword-bomb、`6dfed9d` Dashboard、`2b83b60` 评审修复、`8073d94` 评分器 worker 化、`4958daf` 跳过/参与提示/引用回复、`d1e4c0a` TopK/阈值配置、`271911e` 🧊 提示、`1227611` 词库上限配置、`ce7c114` 命令合并/Markdown 帮助、`677f87d` 不支持消息过滤；期间按运营调整余弦评分与默认阈值（`b3e99b6`、`f4cdaa6`、`ea8b647`）；Nix 依赖哈希已重新固定。
+- 实现提交：`acd5e63` 数据层、`94806f2` 评分器、`16c8a27` 游戏状态/结算、`b5670c0` 群命令/监听、`68d4570` 词库 API、`4aa8475` 清理旧 keyword-bomb、`6dfed9d` Dashboard、`2b83b60` 评审修复、`8073d94` 评分器 worker 化、`4958daf` 跳过/参与提示/引用回复、`d1e4c0a` TopK/阈值配置、`271911e` 🧊 提示、`1227611` 词库上限配置、`ce7c114` 命令合并/Markdown 帮助、`677f87d` 不支持消息过滤、`33c57ad` 仅按类型过滤修正；期间按运营调整余弦评分与默认阈值（`b3e99b6`、`f4cdaa6`、`ea8b647`）；Nix 依赖哈希已重新固定。
 - 验证通过：`pnpm typecheck`、`pnpm lint`、`pnpm build`、`test:auth`、`test:guess-word`、`test:guess-word-api`、`test:guess-word-model`（含 1.2ms 事件循环断言）、`test:join-approval`、`nix build --no-link .#nokoribi-bot`、`nix flake check`。
 - Dashboard 已按 1280/390、浅色/深色核对列表、双栏编辑器、导入、删除确认与角色门槛。
 - 偏离：`onnxruntime-node` postinstall 用 `pnpm-workspace.yaml` 的 `allowBuilds: onnxruntime-node: false` 关闭；旧 `keyword_bomb_*` 表保留但不注册，旧插件/API/页面删除；评分器在 `worker_threads` 中运行，避免同步 ONNX 推理阻塞主循环；群消息回复统一引用触发消息。

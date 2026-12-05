@@ -1,36 +1,36 @@
 <verify title="猜词机器人（guess-word）实现验证">
-    <p>基于 main <code>677f87d</code> 的工作区。常规检查：<code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code>、<code>test:auth</code>、<code>test:join-approval</code> 均通过；Dashboard 页面另在 1280/390 与浅色/深色下用浏览器核对。<ref document="guess-word-redesign" block="impl"/></p>
-    <claim id="smoke" judge="agent" from="nokoribi-bot main @ 677f87d, workspace, tsx smoke" capturedAt="2026-12-05T13:45:13Z">
+    <p>基于 main <code>33c57ad</code> 的工作区。常规检查：<code>pnpm typecheck</code>、<code>pnpm lint</code>、<code>pnpm build</code>、<code>test:auth</code>、<code>test:join-approval</code> 均通过；Dashboard 页面另在 1280/390 与浅色/深色下用浏览器核对。<ref document="guess-word-redesign" block="impl"/></p>
+    <claim id="smoke" judge="agent" from="nokoribi-bot main @ 33c57ad, workspace, tsx smoke" capturedAt="2026-12-05T13:51:20Z">
         <title>猜词核心 smoke 覆盖数据层、游戏、命令与监听</title>
         <result><code>guess-word smoke test passed</code></result>
-        <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word</code>。覆盖词库/群/轮次/积分数据层、抽词与结算、开关/加库/移库、跳过（权限/公布答案/换轮/不积分）、TopK（默认/自定义 K、最低入榜 20、NFKC/空白/大小写去重、<50 入榜提示与新榜）、阈值 50/60/70、词库词数上限（默认 5000/0 不限）、命令合并（/猜词 分数/字数、移除旧独立命令）、Markdown 帮助与纯文本降级、每轮参与提示、不支持的消息类型/占位文本忽略、命令与监听的引用回复、斜杠/at 行为、线索、纯媒体与重复 message_id、榜单 Markdown 降级。</p>
+        <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word</code>。覆盖词库/群/轮次/积分数据层、抽词与结算、开关/加库/移库、跳过（权限/公布答案/换轮/不积分）、TopK（默认/自定义 K、最低入榜 20、NFKC/空白/大小写去重、<50 入榜提示与新榜）、阈值 50/60/70、词库词数上限（默认 5000/0 不限）、命令合并（/猜词 分数/字数、移除旧独立命令）、Markdown 帮助与纯文本降级、每轮参与提示、不支持的消息类型按 content_type 过滤（真实占位文本照常）、命令与监听的引用回复、斜杠/at 行为、线索、纯媒体与重复 message_id、榜单 Markdown 降级。</p>
         <output src="evidence/guess-word-smoke.txt"/>
     </claim>
-    <claim id="bank-limit" judge="agent" from="nokoribi-bot main @ 677f87d, workspace, tsx smoke" capturedAt="2026-12-05T13:45:13Z">
+    <claim id="bank-limit" judge="agent" from="nokoribi-bot main @ 33c57ad, workspace, tsx smoke" capturedAt="2026-12-05T13:51:20Z">
         <title>词库词数上限默认可查、0 表示不限制</title>
         <result><code>guess-word smoke test passed</code></result>
         <p>同一份 smoke 中用 <code>maxWordsPerBank: 2</code> 的 store 断言 3 词被拒、2 词通过，用 <code>0</code> 的 store 断言 3 词可创建；配置解析默认 5000，显式 0 生效，负数被拒。</p>
         <output src="evidence/guess-word-smoke.txt"/>
     </claim>
-    <claim id="api" judge="agent" from="nokoribi-bot main @ 677f87d, workspace, tsx smoke" capturedAt="2026-12-05T13:45:13Z">
+    <claim id="api" judge="agent" from="nokoribi-bot main @ 33c57ad, workspace, tsx smoke" capturedAt="2026-12-05T13:51:20Z">
         <title>词库 API 的鉴权、CRUD、导入与冲突保护 smoke 通过</title>
         <result><code>guess-word API smoke test passed</code></result>
         <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word-api</code>。覆盖 401/403、创建/读取/更新/删除、split/merge 导入、同名覆盖、usedByGroups、使用中删除 409 与清空 400、非法输入 400。</p>
         <output src="evidence/guess-word-api.txt"/>
     </claim>
-    <claim id="model" judge="agent" from="nokoribi-bot main @ 677f87d, workspace, tsx smoke" capturedAt="2026-12-05T13:45:13Z">
+    <claim id="model" judge="agent" from="nokoribi-bot main @ 33c57ad, workspace, tsx smoke" capturedAt="2026-12-05T13:51:20Z">
         <title>真实 BGE-small 模型的对拍与长消息分块通过</title>
         <result><code>guess-word model smoke test passed</code></result>
         <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word-model</code>。覆盖 20 个样本与 Python demo 分数相差不超过 1 分，以及 914 字长消息按 510 内容 token 分块后仍落在 48.5 分档；朴素截断会错误地落到 100 分档。</p>
         <output src="evidence/guess-word-model.txt"/>
     </claim>
-    <claim id="offload" judge="agent" from="nokoribi-bot main @ 677f87d, workspace, tsx smoke" capturedAt="2026-12-05T13:45:13Z">
+    <claim id="offload" judge="agent" from="nokoribi-bot main @ 33c57ad, workspace, tsx smoke" capturedAt="2026-12-05T13:51:20Z">
         <title>长消息评分不再阻塞主事件循环</title>
-        <result><code>Event loop max gap during long score: 1.2ms</code></result>
-        <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word-model</code>。在 914 字长消息评分期间用 1ms 定时器测主线程最大事件循环间隔；评分器移入 <code>worker_threads</code> 后为 1.2ms，远低于 25ms 断言阈值。修复前同测试为 38.7ms，并曾以 38.7ms 失败。</p>
+        <result><code>Event loop max gap during long score: 1.4ms</code></result>
+        <p>命令：<code>pnpm --filter @nokoribi/server run test:guess-word-model</code>。在 914 字长消息评分期间用 1ms 定时器测主线程最大事件循环间隔；评分器移入 <code>worker_threads</code> 后为 1.4ms，远低于 25ms 断言阈值。修复前同测试为 38.7ms，并曾以 38.7ms 失败。</p>
         <output src="evidence/guess-word-model.txt"/>
     </claim>
-    <claim id="nix" judge="agent" from="nokoribi-bot main @ 677f87d, workspace, tsx smoke" capturedAt="2026-12-05T13:45:13Z">
+    <claim id="nix" judge="agent" from="nokoribi-bot main @ 33c57ad, workspace, tsx smoke" capturedAt="2026-12-05T13:51:20Z">
         <title>Nix 包构建与 flake check 通过</title>
         <result><code>nix-build-exit:0</code> · <code>all checks passed!</code></result>
         <p>命令：<code>nix build --no-link .#nokoribi-bot</code>，然后 <code>nix flake check</code>。依赖哈希已按 <code>nix/deps.nix</code> 重新固定；包冒烟、模块求值与配置键同步检查通过。</p>
