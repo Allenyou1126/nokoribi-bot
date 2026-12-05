@@ -9,6 +9,10 @@ import type {
 export type DispatchableMessageEvent = GroupMessageEvent | PrivateMessageEvent;
 
 const COMMAND_PREFIX = "/";
+/** QQ 对当前 Bot 不可读的消息类型给出的占位文本。 */
+const UNSUPPORTED_PLACEHOLDER = "暂不能查看该消息内容";
+/** v2 消息类型：0 文本、103 引用；其余卡片/聊天记录/并行消息不参与。 */
+const SUPPORTED_CONTENT_TYPES = new Set([0, 103]);
 
 function isMessageElem(value: unknown): value is MessageElem {
     return (
@@ -25,9 +29,18 @@ function isMessageElem(value: unknown): value is MessageElem {
  * 只拼接文本段，忽略引用、@、表情与媒体段：QQ 官方 Bot 的群 @ 前缀与
  * 引用消息在原始文本中会表现为额外片段，直接读取会污染命令输入。
  */
-export function readMessageText(message: Sendable): string {
+export function readMessageText(
+    message: Sendable,
+    contentType?: number
+): string {
+    if (
+        contentType !== undefined &&
+        !SUPPORTED_CONTENT_TYPES.has(contentType)
+    ) {
+        return "";
+    }
     if (typeof message === "string") {
-        return message;
+        return message.trim() === UNSUPPORTED_PLACEHOLDER ? "" : message;
     }
 
     const elements: readonly unknown[] = Array.isArray(message)
@@ -41,7 +54,7 @@ export function readMessageText(message: Sendable): string {
             text += element.data.text;
         }
     }
-    return text;
+    return text.trim() === UNSUPPORTED_PLACEHOLDER ? "" : text;
 }
 
 /**
@@ -53,7 +66,7 @@ export function readMessageText(message: Sendable): string {
 export function resolveCommandInput(
     event: DispatchableMessageEvent
 ): string | undefined {
-    const text = readMessageText(event.message).trim();
+    const text = readMessageText(event.message, event.content_type).trim();
     if (text === "") {
         return undefined;
     }

@@ -168,7 +168,10 @@ export function attachGuessWordListener(
 
     async function handler(event: GroupMessageEvent): Promise<void> {
         try {
-            const text = readMessageText(event.message).trim();
+            const text = readMessageText(
+                event.message,
+                event.content_type
+            ).trim();
             if (text === "") {
                 return;
             }

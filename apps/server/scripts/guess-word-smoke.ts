@@ -715,6 +715,17 @@ async function testListener(
     await handler(imageEvent);
     assert.equal(imageEvent.replies.length, 0);
 
+    const placeholderEvent = createFakeGroupEvent(
+        "暂不能查看该消息内容"
+    );
+    await handler(placeholderEvent);
+    assert.equal(placeholderEvent.replies.length, 0);
+
+    const unsupportedEvent = createFakeGroupEvent("随便说点什么");
+    Object.assign(unsupportedEvent, { content_type: 102 });
+    await handler(unsupportedEvent);
+    assert.equal(unsupportedEvent.replies.length, 0);
+
     const atQuery = createFakeGroupEvent("猜词 字数", "at");
     await handler(atQuery);
     assert.equal(atQuery.replies.length, 0, "commands are left to dispatcher");
