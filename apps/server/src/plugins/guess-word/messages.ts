@@ -4,6 +4,8 @@ import type { Sendable } from "qq-official-bot";
 
 import type { CommandSession } from "@/libs/command";
 
+import { helpMarkdown, helpPlain } from "./help";
+
 import type {
     GuessWordBankListItem,
     GuessWordLeaderboardEntry,
@@ -26,15 +28,8 @@ export const SLASH_ONLY = "请用 /猜词 … 执行这个操作。";
 export const EMPTY_LEADERBOARD = "今天还没人猜中。";
 export const EMPTY_TOTAL_LEADERBOARD = "还没有人猜中过。";
 
-const USAGE =
-    "用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 topk · /猜词 日榜 · /猜词 总榜";
-
 const PARTICIPATION_HINT =
     "参与方式：直接发词，或 @机器人 /提交猜词 候选词；普通聊天越接近，提示分越高。";
-
-export function usageText(): string {
-    return USAGE;
-}
 
 export function winMessage(
     word: string,
@@ -134,6 +129,23 @@ export function bankListText(
         "",
         `当前游戏：${enabled ? "开启" : "未开启"}`,
     ].join("\n");
+}
+
+/** 先发 Markdown 帮助；失败时降级纯文本。 */
+export async function sendHelp(
+    session: CommandSession,
+    logger?: Logger
+): Promise<void> {
+    try {
+        await replyQuoted(session, segment.markdown(helpMarkdown()));
+        return;
+    } catch (error) {
+        logger?.warn(
+            "Failed to send guess-word help as Markdown; falling back to text.",
+            error instanceof Error ? error.message : String(error)
+        );
+    }
+    await replyQuoted(session, helpPlain());
 }
 
 export function leaderboardEmptyText(scope: "daily" | "total"): string {

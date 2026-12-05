@@ -201,6 +201,35 @@ async function handleGuessWordCommand(
             await messages.replyQuoted(session, formatTopK(entries, game.topK));
             return;
         }
+        case "分数": {
+            const openId = openIdOf(session);
+            if (openId === undefined) {
+                await messages.replyQuoted(
+                    session,
+                    messages.MISSING_MEMBER
+                );
+                return;
+            }
+            const totals = await game.getUserScore(
+                session.group_id,
+                openId
+            );
+            await messages.replyQuoted(
+                session,
+                messages.scoreText(totals)
+            );
+            return;
+        }
+        case "字数": {
+            const round = await game.getCurrentRound(session.group_id);
+            await messages.replyQuoted(
+                session,
+                round === undefined
+                    ? messages.NO_ROUND
+                    : messages.wordCountText([...round.word].length)
+            );
+            return;
+        }
         case "日榜":
         case "总榜": {
             const scope = action === "日榜" ? "daily" : "total";
@@ -214,7 +243,7 @@ async function handleGuessWordCommand(
             return;
         }
         default: {
-            await messages.replyQuoted(session, messages.usageText());
+            await messages.sendHelp(session, logger);
         }
     }
 }
@@ -277,41 +306,10 @@ export function registerGuessWordCommands(
     const { cmd, game, logger } = dependencies;
 
     cmd.command("猜词")
-        .describe("开启/关闭猜词、选择词库、查看榜单")
+        .describe("查看猜词帮助、开关/选库/查询")
         .arg("input", param.greedy().optional())
         .execute(async (session, { input }) => {
             await handleGuessWordCommand(session, input, game, logger);
-        });
-
-    cmd.command("猜词分数")
-        .describe("查看自己在本群的今日与累计积分")
-        .execute(async (session) => {
-            if (!isGroupMessageEvent(session)) {
-                await messages.replyQuoted(session, messages.NOT_GROUP);
-                return;
-            }
-            const openId = openIdOf(session);
-            if (openId === undefined) {
-                await messages.replyQuoted(session, messages.MISSING_MEMBER);
-                return;
-            }
-            const totals = await game.getUserScore(session.group_id, openId);
-            await messages.replyQuoted(session, messages.scoreText(totals));
-        });
-
-    cmd.command("猜词字数")
-        .describe("查看当前轮词语的字数")
-        .execute(async (session) => {
-            if (!isGroupMessageEvent(session)) {
-                await messages.replyQuoted(session, messages.NOT_GROUP);
-                return;
-            }
-            const round = await game.getCurrentRound(session.group_id);
-            await messages.replyQuoted(session, 
-                round === undefined
-                    ? messages.NO_ROUND
-                    : messages.wordCountText([...round.word].length)
-            );
         });
 
     cmd.command("提交猜词")

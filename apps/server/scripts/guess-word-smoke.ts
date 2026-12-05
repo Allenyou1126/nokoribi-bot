@@ -466,6 +466,8 @@ async function testCommands(
         randomInt: () => 0,
     });
     registerGuessWordCommands({ cmd, game });
+    assert.equal(cmd.match("猜词分数"), undefined);
+    assert.equal(cmd.match("猜词字数"), undefined);
 
     await store.createBank({
         name: "命令词库",
@@ -473,6 +475,50 @@ async function testCommands(
     });
     const manager = createFakeSession({ role: "owner" });
     const member = createFakeSession({ role: "member" });
+
+    const helpSession = createFakeSession({ role: "member" });
+    await cmd.dispatch("猜词", helpSession.session);
+    const helpReply = helpSession.replies.at(-1) as {
+        type?: string;
+        data?: { content?: string };
+    };
+    assert.equal(helpReply.type, "markdown");
+    const helpContent = helpReply.data?.content ?? "";
+    assert.match(helpContent, /## 猜词玩法帮助/u);
+    for (const command of [
+        "/猜词 开启",
+        "/猜词 关闭",
+        "/猜词 跳过",
+        "/猜词 词库",
+        "/猜词 分数",
+        "/猜词 字数",
+        "/猜词 topk",
+        "/猜词 日榜",
+        "/猜词 总榜",
+        "/提交猜词",
+    ]) {
+        assert.ok(
+            helpContent.includes(command),
+            `help should list ${command}`
+        );
+    }
+    assert.ok(helpContent.includes("@机器人 /提交猜词"));
+
+    const flakyHelp = createFakeSession({ role: "member" });
+    flakyHelp.session.reply = (message) => {
+        if (typeof message === "object" && message !== null) {
+            return Promise.reject(new Error("Markdown is not supported"));
+        }
+        flakyHelp.replies.push(message);
+        return Promise.resolve();
+    };
+    await cmd.dispatch("猜词", flakyHelp.session);
+    const plainHelp = replyText(flakyHelp.replies.at(-1));
+    assert.match(plainHelp, /猜词玩法帮助/u);
+    assert.match(plainHelp, /\/猜词 分数/u);
+    assert.match(plainHelp, /\/猜词 字数/u);
+    assert.match(plainHelp, /\/提交猜词/u);
+    assert.doesNotMatch(plainHelp, /^## /u);
 
     await cmd.dispatch("猜词 词库", manager.session);
     assert.match(replyText(manager.replies.at(-1)), /命令词库/u);
@@ -504,19 +550,19 @@ async function testCommands(
     await cmd.dispatch("猜词 topk", member.session);
     assert.match(replyText(member.replies.at(-1)), /还没有/u);
 
-    await cmd.dispatch("猜词分数", member.session);
+    await cmd.dispatch("猜词 分数", member.session);
     assert.equal(replyText(member.replies.at(-1)), "你今天 0 分，累计 0 分。");
 
     const round = await game.getCurrentRound(COMMAND_GROUP_ID);
     assert.ok(round !== undefined);
-    await cmd.dispatch("猜词字数", member.session);
+    await cmd.dispatch("猜词 字数", member.session);
     assert.match(replyText(member.replies.at(-1)), /本轮词语有/u);
 
     await cmd.dispatch(`提交猜词 ${round.word}`, member.session);
     assert.match(replyText(member.replies.at(-1)), /猜对了/u);
     assert.match(replyText(member.replies.at(-1)), /参与方式/u);
 
-    await cmd.dispatch("猜词分数", member.session);
+    await cmd.dispatch("猜词 分数", member.session);
     assert.equal(replyText(member.replies.at(-1)), "你今天 1 分，累计 1 分。");
 
     await cmd.dispatch("提交猜词 完全不对", member.session);
@@ -571,7 +617,7 @@ async function testCommands(
         message_id: "quote-message",
         msg_idx: "REFIDX_QUOTE",
     });
-    await cmd.dispatch("猜词分数", quoted.session);
+    await cmd.dispatch("猜词 分数", quoted.session);
     const quotedReply = quoted.replies.at(-1);
     assert.ok(Array.isArray(quotedReply));
     const quotedElement = quotedReply[0] as {
@@ -669,7 +715,7 @@ async function testListener(
     await handler(imageEvent);
     assert.equal(imageEvent.replies.length, 0);
 
-    const atQuery = createFakeGroupEvent("猜词字数", "at");
+    const atQuery = createFakeGroupEvent("猜词 字数", "at");
     await handler(atQuery);
     assert.equal(atQuery.replies.length, 0, "commands are left to dispatcher");
 

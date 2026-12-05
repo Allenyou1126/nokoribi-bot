@@ -38,7 +38,7 @@
   </ul>
   <h2 id="w2mlpS17">已定决策</h2>
   <ul id="f6Gzharg">
-    <li><b>玩法（你的设计稿）：</b>隐藏词、整句相似度、50/60/70 三档、直接发词或 /提交猜词、首个猜中 +1 并换词、@猜词分数/猜词字数/提交猜词、每群独立、北京时间日榜、重启恢复、跳过机器人/图片/表情。</li>
+    <li><b>玩法（你的设计稿）：</b>隐藏词、整句相似度、50/60/70 三档、直接发词或 /提交猜词、首个猜中 +1 并换词、/猜词 分数/字数、/提交猜词、每群独立、北京时间日榜、重启恢复、跳过机器人/图片/表情。</li>
     <li><b>生效范围（你）：</b>默认对群关闭，群主/管理员打开后才玩。</li>
     <li><b>多词库（你）：</b>全局可建多个词库；一个群可同时开关多个；抽词取并集；分数按群累计。</li>
     <li><b>群命令（你）：</b><code>/猜词 开启</code>、<code>/猜词 关闭</code>、<code>/猜词 跳过</code>、<code>/猜词 词库</code>；逐库加入/移出 + 游戏总开关，关闭保留词库集合。</li>
@@ -75,7 +75,7 @@
   </ul>
   <h3 id="H53us4O2">查询与猜词优先级</h3>
   <ul id="rt6fJ9Bq">
-    <li><code>/猜词 日榜</code>、<code>/猜词 总榜</code>、<code>@机器人 猜词分数</code>、<code>@机器人 猜词字数</code>、<code>@机器人 /提交猜词 候选词</code> 是查询/显式猜词，优先于普通消息判定；<code>/猜词 跳过</code> 是群主/管理员操作，不积分。</li>
+    <li><code>/猜词 日榜</code>、<code>/猜词 总榜</code>、<code>/猜词 分数</code>、<code>/猜词 字数</code>、<code>/提交猜词 候选词</code> 是查询/显式猜词，优先于普通消息判定；<code>/猜词 跳过</code> 是群主/管理员操作，不积分。</li>
     <li>想猜的词本身是「分数」「字数」「日榜」「总榜」时，用 <code>@机器人 /提交猜词 分数</code> 或直接发 <code>分数</code>（不带 @）；不带 @ 的普通消息按隐藏词判定。</li>
     <li>隐藏词也允许是这些命令词；命令优先，必要时用 <code>提交猜词</code> 前缀。</li>
   </ul>
@@ -190,7 +190,7 @@
     </tr>
     <tr>
       <td>
-        <p><code>@机器人 猜词分数</code></p>
+        <p><code>/猜词 分数</code></p>
       </td>
       <td>
         <p>所有群友</p>
@@ -201,7 +201,7 @@
     </tr>
     <tr>
       <td>
-        <p><code>@机器人 猜词字数</code></p>
+        <p><code>/猜词 字数</code></p>
       </td>
       <td>
         <p>所有群友</p>
@@ -212,7 +212,7 @@
     </tr>
     <tr>
       <td>
-        <p><code>@机器人 /提交猜词 候选词</code></p>
+        <p><code>/提交猜词 候选词</code></p>
       </td>
       <td>
         <p>所有群友</p>
@@ -222,7 +222,8 @@
       </td>
     </tr>
   </table>
-  <p id="dK9JwzUt"><b>斜杠约定：</b><code>/猜词</code> 是斜杠命令，群内以 <code>/猜词</code> 开头；<code>@机器人 /提交猜词 ...</code> 不算管理命令，回复提示使用 <code>/猜词</code>。排行榜不注册 <code>@机器人 日榜/总榜</code>；<code>猜词分数/猜词字数/提交猜词</code> 保持 @ 形式。</p>
+  <p id="dK9JwzUt"><b>斜杠约定：</b><code>/猜词</code> 是斜杠命令，群内以 <code>/猜词</code> 开头；<code>/猜词</code> 系列（含开启/关闭/跳过/词库/分数/字数/topk/日榜/总榜）都需在群内以 <code>/猜词</code> 开头；<code>@机器人 猜词 ...</code> 返回斜杠提示。排行榜不注册 <code>@机器人 日榜/总榜</code>；<code>/提交猜词</code> 是独立命令，保留 @/斜杠形式。</p>
+  <p id="lXmfel45"><b>帮助：</b><code>/猜词</code> 无参数或未知子命令时发送 Markdown 详细帮助（失败降级纯文本），列出全部子命令与独立的 <code>/提交猜词</code> 命令。</p>
   <p id="VndMPgAA"><b>权限：</b>群主/管理员判断复用 <code>sender.permissions</code> 里的 <code>owner</code>/<code>admin</code>；非群聊回复「该命令只能在群聊中使用。」</p>
   <h3 id="quote-contract">每轮公告与引用</h3>
   <p id="cCNVXPEd">开启、加库、移库、胜利、跳过以及没有当前轮时的懒启动，都是新轮公告，必须包含参与方式提示。所有由群消息触发的回复（线索、猜错、胜利、跳过、查询、榜单）在发送时都用事件的 <code>message_id</code> 与 <code>msg_idx</code> 生成 QQ 引用回复；没有 <code>msg_idx</code> 的旧事件退化为普通回复。机器人主动发起的公告如果来自某条触发消息，也引用该消息。</p>
@@ -403,7 +404,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <ol id="Tv04FACN">
     <li><code>message.group</code> 到达；空文本/纯媒体跳过；<code>message_id</code> 进程内 LRU 去重（容量 2000）。</li>
     <li>文本以 <code>/</code> 开头：交给 command-dispatcher；监听器不处理。</li>
-    <li><code>sub_type === &quot;at&quot;</code>：若 <code>cmd.match(text)</code> 命中已注册命令（猜词分数/猜词字数/提交猜词），返回让 dispatcher 处理；否则按 @ 猜词处理。</li>
+    <li><code>sub_type === &quot;at&quot;</code>：若 <code>cmd.match(text)</code> 命中已注册命令（猜词及其子命令/提交猜词），返回让 dispatcher 处理；否则按 @ 猜词处理。</li>
     <li>普通消息：trim 后等于当前词则立即结算猜中；否则交给评分器，完成后按 round id 校验再回线索。</li>
     <li>群未开启：普通消息不评分；查询仍可用（分数/日榜/总榜查历史；字数/猜提示未开启）。</li>
   </ol>
@@ -457,7 +458,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
       <p><code>nix build --no-link .#nokoribi-bot</code>、<code>nix flake check</code>；确认 onnxruntime 原生库可用、服务能启动。</p>
     </step>
     <step id="s_lj5tc8ea" title="真实 QQ">
-      <p>测试群确认 <code>/猜词</code> 开启/关闭/加库/移库权限、@ 猜词分数/猜词字数/提交猜词、三档线索、Markdown 日榜/总榜、重启恢复、全量群消息接收。</p>
+      <p>测试群确认 <code>/猜词</code> 开启/关闭/跳过/加库/移库/分数/字数/topk 权限与帮助、<code>/提交猜词</code>、三档线索、Markdown 日榜/总榜、重启恢复、全量群消息接收。</p>
     </step>
   </steps>
   <h2 id="2JS5ZV20">风险</h2>
