@@ -9,8 +9,6 @@ import type {
 export type DispatchableMessageEvent = GroupMessageEvent | PrivateMessageEvent;
 
 const COMMAND_PREFIX = "/";
-/** QQ 对当前 Bot 不可读的消息类型给出的占位文本。 */
-const UNSUPPORTED_PLACEHOLDER = "暂不能查看该消息内容";
 /** v2 消息类型：0 文本、103 引用；其余卡片/聊天记录/并行消息不参与。 */
 const SUPPORTED_CONTENT_TYPES = new Set([0, 103]);
 
@@ -40,7 +38,7 @@ export function readMessageText(
         return "";
     }
     if (typeof message === "string") {
-        return message.trim() === UNSUPPORTED_PLACEHOLDER ? "" : message;
+        return message;
     }
 
     const elements: readonly unknown[] = Array.isArray(message)
@@ -54,7 +52,7 @@ export function readMessageText(
             text += element.data.text;
         }
     }
-    return text.trim() === UNSUPPORTED_PLACEHOLDER ? "" : text;
+    return text;
 }
 
 /**

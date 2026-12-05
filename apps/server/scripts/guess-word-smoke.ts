@@ -715,11 +715,11 @@ async function testListener(
     await handler(imageEvent);
     assert.equal(imageEvent.replies.length, 0);
 
-    const placeholderEvent = createFakeGroupEvent(
+    const placeholderTextEvent = createFakeGroupEvent(
         "暂不能查看该消息内容"
     );
-    await handler(placeholderEvent);
-    assert.equal(placeholderEvent.replies.length, 0);
+    await handler(placeholderTextEvent);
+    assert.match(replyText(placeholderTextEvent.replies.at(-1)), /👀50.0分/u);
 
     const unsupportedEvent = createFakeGroupEvent("随便说点什么");
     Object.assign(unsupportedEvent, { content_type: 102 });

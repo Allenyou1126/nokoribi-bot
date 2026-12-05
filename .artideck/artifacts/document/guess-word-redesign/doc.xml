@@ -402,7 +402,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   </ul>
   <h3 id="slVSYJTl">消息处理顺序</h3>
   <ol id="Tv04FACN">
-    <li><code>message.group</code> 到达；空文本、纯媒体、不支持的消息类型（<code>content_type</code> 3/101/102 等）与「暂不能查看该消息内容」占位文本跳过；<code>message_id</code> 进程内 LRU 去重（容量 2000）。</li>
+    <li><code>message.group</code> 到达；空文本、纯媒体、不支持的消息类型（<code>content_type</code> 3/101/102 等）跳过；不按文本内容过滤，真实文本「暂不能查看该消息内容」照常参与；<code>message_id</code> 进程内 LRU 去重（容量 2000）。</li>
     <li>文本以 <code>/</code> 开头：交给 command-dispatcher；监听器不处理。</li>
     <li><code>sub_type === &quot;at&quot;</code>：若 <code>cmd.match(text)</code> 命中已注册命令（猜词及其子命令/提交猜词），返回让 dispatcher 处理；否则按 @ 猜词处理。</li>
     <li>普通消息：trim 后等于当前词则立即结算猜中；否则交给评分器，完成后按 round id 校验再回线索。</li>
