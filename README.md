@@ -460,7 +460,9 @@ QQ 私聊：
 - 名称 1–50 字符，按 trim 后大小写不敏感查重；单个词 1–64 字符，每库最多 `maxWordsPerBank` 词（默认 5000，设为 0 不限制），重复词自动去掉。
 - `import` 的 `data` 可以是 `{ "分类": ["词", ...] }` 或 `["词", ...]`；`mode` 为 `split` 时每个分类建一个词库，为 `merge` 时全部合并进 `name` 指定的词库（默认「导入词库」）。
 - 同名词库会被覆盖词表；已加入该词库的群不受影响，下一轮使用新词表。
+- 词库支持 `isHintBank` 全局开关：打开后该词库进入所有群的定时提示候选；`PUT` 可只更新该字段，导入覆盖已有词库时保留原值。
 - 创建/更新/导入成功后会在后台补算词向量，不阻塞 HTTP 响应；接口返回结构不变，向量化失败只记日志。
+- 词库列表/详情返回 `isHintBank`；Dashboard 的“猜词”页提供提示词库开关。
 - 缺少/无效 Token 返回 401；没有 `guess-word` 角色返回 403；请求体非法返回 400；词库不存在返回 404；使用中删除返回 409。
 
 ### join-approval 群配置
@@ -686,7 +688,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 
 独立命令：`/提交猜词 <答案>`（也可 `@机器人 /提交猜词 <答案>`）；直接发词也可猜中。想猜的词本身是「分数/字数/日榜/总榜」时用 `/提交猜词`。
 
-定时提示（默认开启，群主可用 `/猜词 提示` 关闭）：TopK 满后每 `hintIntervalMinutes` 分钟一次。每轮开始时用群内所有已加入词库的并集预计算候选相似度；目标分 `max(50, 当前 Top1 + 2)`，优先取达到目标分的最低分，找不到就向下取低于目标分的最高分。候选排除隐藏词、已提示词和 TopK 中已经猜过的词。提示词分数能进入 TopK 时回写 TopK，并把更新后的 TopK 一起发出；不能进入时只发提示词和分数。Top1 更新会重置计时。提示成功发出后计时器不会立即启动：要等群里再有人发言才开始下一个间隔；一直没人发言就不计时。
+定时提示（默认开启，群主可用 `/猜词 提示` 关闭）：TopK 满后每 `hintIntervalMinutes` 分钟一次。每轮开始时用“群内已加入词库并集 + 所有提示词库并集”预计算候选相似度；提示词库只进入提示候选，隐藏词仍只从群已加入词库抽取；目标分 `max(50, 当前 Top1 + 2)`，优先取达到目标分的最低分，找不到就向下取低于目标分的最高分。候选排除隐藏词、已提示词和 TopK 中已经猜过的词。提示词分数能进入 TopK 时回写 TopK，并把更新后的 TopK 一起发出；不能进入时只发提示词和分数。Top1 更新会重置计时。提示成功发出后计时器不会立即启动：要等群里再有人发言才开始下一个间隔；一直没人发言就不计时。
 
 插件配置（`plugins.guess-word`，全局生效）：
 
@@ -722,7 +724,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 - 模型加载失败时仅线索不可用，猜中/查询仍可用；不会阻塞 Bot 启动。
 - 词库词的归一化向量在后台预计算并持久化到 `guess_word_bank_vectors`（模型 key `bge-small-zh-v1.5-int8`）：启动时回填缺失向量，词库创建/更新/导入后自动补算；`embedWords` 批量走 scorer worker，不阻塞主事件循环。5000 词约 10 MB/库；更换模型需按新 key 重新向量化。向量尚未就绪不影响现有猜词。
 
-词库表：`guess_word_banks`、`guess_word_bank_words`、`guess_word_bank_vectors`、`guess_word_groups`、`guess_word_group_banks`、`guess_word_rounds`、`guess_word_scores`、`guess_word_members`。词库通过 `/api/guess-word/banks` 管理，需要 `guess-word` 角色；Dashboard「猜词」页（`/guess-word`）提供表格列表、双栏编辑器（搜索/勾选/删除 + 批量粘贴追加/替换）、导入拆分/合并与使用中删除提示。
+词库表：`guess_word_banks`、`guess_word_bank_words`、`guess_word_bank_vectors`、`guess_word_groups`、`guess_word_group_banks`、`guess_word_rounds`、`guess_word_scores`、`guess_word_members`。词库通过 `/api/guess-word/banks` 管理，需要 `guess-word` 角色；Dashboard「猜词」页（`/guess-word`）提供表格列表、提示词库开关、双栏编辑器（搜索/勾选/删除 + 批量粘贴追加/替换）、导入拆分/合并与使用中删除提示。
 
 ### join-approval
 

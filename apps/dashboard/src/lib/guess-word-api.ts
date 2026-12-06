@@ -5,6 +5,7 @@ export type GuessWordBankSummary = {
     readonly name: string;
     readonly wordCount: number;
     readonly usedByGroups: number;
+    readonly isHintBank: boolean;
     readonly createdAt: string;
     readonly updatedAt: string;
 };
@@ -13,6 +14,7 @@ export type GuessWordBankDetail = {
     readonly id: string;
     readonly name: string;
     readonly words: readonly string[];
+    readonly isHintBank: boolean;
     readonly createdAt: string;
     readonly updatedAt: string;
 };
@@ -81,6 +83,7 @@ export async function fetchGuessWordBank(
 export async function createGuessWordBank(input: {
     readonly name: string;
     readonly words: readonly string[];
+    readonly isHintBank?: boolean;
 }): Promise<GuessWordBankDetail> {
     const response = await apiFetch("/api/guess-word/banks", {
         method: "POST",
@@ -96,6 +99,7 @@ export async function updateGuessWordBank(
     input: {
         readonly name?: string;
         readonly words?: readonly string[];
+        readonly isHintBank?: boolean;
     }
 ): Promise<GuessWordBankDetail> {
     const response = await apiFetch(

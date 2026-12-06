@@ -29,15 +29,20 @@ const WordsSchema = z.array(WordSchema);
 const CreateBankSchema = z.object({
     name: BankNameSchema,
     words: WordsSchema,
+    isHintBank: z.boolean().optional(),
 });
 
 const UpdateBankSchema = z
     .object({
         name: BankNameSchema.optional(),
         words: WordsSchema.optional(),
+        isHintBank: z.boolean().optional(),
     })
     .refine(
-        (value) => value.name !== undefined || value.words !== undefined,
+        (value) =>
+            value.name !== undefined ||
+            value.words !== undefined ||
+            value.isHintBank !== undefined,
         "At least one field must be provided."
     );
 

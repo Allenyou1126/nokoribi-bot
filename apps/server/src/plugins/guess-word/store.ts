@@ -36,6 +36,7 @@ const SCHEMA_NAME = "guess-word";
 const MIGRATION_NAME = "001_create_guess_word_tables";
 const VECTOR_MIGRATION_NAME = "002_create_bank_vectors";
 const HINTS_MIGRATION_NAME = "003_add_hints_enabled";
+const HINT_BANK_MIGRATION_NAME = "004_add_hint_bank_flag";
 const BANKS_TABLE = "guess_word_banks";
 const BANK_WORDS_TABLE = "guess_word_bank_words";
 const VECTORS_TABLE = "guess_word_bank_vectors";
@@ -367,6 +368,17 @@ async function addHintsEnabledColumn(
         .execute();
 }
 
+async function addHintBankColumn(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    await db.schema
+        .alterTable(BANKS_TABLE)
+        .addColumn("is_hint_bank", "integer", (column) =>
+            column.notNull().defaultTo(0)
+        )
+        .execute();
+}
+
 /** 注册 guess-word 的 schema 与迁移。 */
 export function registerGuessWordSchema(schemas: SchemaRegistry): void {
     schemas.register({
@@ -385,6 +397,11 @@ export function registerGuessWordSchema(schemas: SchemaRegistry): void {
             [HINTS_MIGRATION_NAME]: {
                 async up(db) {
                     await addHintsEnabledColumn(db);
+                },
+            },
+            [HINT_BANK_MIGRATION_NAME]: {
+                async up(db) {
+                    await addHintBankColumn(db);
                 },
             },
         },
@@ -444,6 +461,7 @@ export class GuessWordStore {
                 name: bank.name,
                 wordCount: words.get(bank.id) ?? 0,
                 usedByGroups: groups.get(bank.id) ?? 0,
+                isHintBank: bank.is_hint_bank === 1,
                 createdAt: bank.created_at,
                 updatedAt: bank.updated_at,
             }))
@@ -463,10 +481,62 @@ export class GuessWordStore {
             name: bank.name,
             wordCount: bank.wordCount,
             usedByGroups: bank.usedByGroups,
+            isHintBank: bank.isHintBank,
             createdAt: bank.createdAt,
             updatedAt: bank.updatedAt,
             joined: joinedSet.has(bank.id),
         }));
+    }
+
+    async listHintCandidateVectors(
+        groupId: string,
+        modelKey: string
+    ): Promise<Map<string, Float32Array>> {
+        const rows = await this.#db
+            .selectFrom("guess_word_bank_words as bank_words")
+            .innerJoin(
+                "guess_word_banks as banks",
+                "banks.id",
+                "bank_words.bank_id"
+            )
+            .leftJoin(
+                "guess_word_group_banks as group_banks",
+                (join) =>
+                    join
+                        .onRef(
+                            "group_banks.bank_id",
+                            "=",
+                            "bank_words.bank_id"
+                        )
+                        .on("group_banks.group_id", "=", groupId)
+            )
+            .innerJoin(
+                "guess_word_bank_vectors as vectors",
+                (join) =>
+                    join
+                        .onRef(
+                            "vectors.bank_id",
+                            "=",
+                            "bank_words.bank_id"
+                        )
+                        .onRef("vectors.word", "=", "bank_words.word")
+            )
+            .select(["bank_words.word", "vectors.vector"])
+            .where((expression) =>
+                expression.or([
+                    expression("group_banks.group_id", "=", groupId),
+                    expression("banks.is_hint_bank", "=", 1),
+                ])
+            )
+            .where("vectors.model_key", "=", modelKey)
+            .execute();
+        const vectors = new Map<string, Float32Array>();
+        for (const row of rows) {
+            if (!vectors.has(row.word)) {
+                vectors.set(row.word, bytesToVector(row.vector));
+            }
+        }
+        return vectors;
     }
 
     async listBankWordVectors(
@@ -551,6 +621,7 @@ export class GuessWordStore {
             id: bank.id,
             name: bank.name,
             words: words.map((row) => row.word),
+            isHintBank: bank.is_hint_bank === 1,
             createdAt: bank.created_at,
             updatedAt: bank.updated_at,
         };
@@ -572,6 +643,7 @@ export class GuessWordStore {
                 .values({
                     id,
                     name,
+                    is_hint_bank: input.isHintBank === true ? 1 : 0,
                     created_at: now,
                     updated_at: now,
                 })
@@ -621,11 +693,19 @@ export class GuessWordStore {
             }
         }
 
+        const nextHintBank =
+            input.isHintBank === undefined
+                ? existing.is_hint_bank
+                : Number(input.isHintBank);
         const now = nowIso();
         await this.#db.transaction().execute(async (trx) => {
             await trx
                 .updateTable(BANKS_TABLE)
-                .set({ name, updated_at: now })
+                .set({
+                    name,
+                    is_hint_bank: nextHintBank,
+                    updated_at: now,
+                })
                 .where("id", "=", bankId)
                 .execute();
             if (words !== undefined) {

@@ -6,6 +6,7 @@ import {
     BookOpen,
     CircleAlert,
     FileJson,
+    Info,
     Pencil,
     Plus,
     RefreshCw,
@@ -20,6 +21,7 @@ import type { ChangeEvent } from "react";
 import { capabilitiesFor } from "@/auth/permissions";
 import { useAuth } from "@/auth/useAuth";
 import { Gate } from "@/components/ui/Gate";
+import { Switch } from "@/components/ui/Switch";
 import { ApiError } from "@/lib/api";
 import {
     createGuessWordBank,
@@ -53,6 +55,7 @@ type EditorState = {
     readonly id?: string;
     readonly name: string;
     readonly words: readonly string[];
+    readonly isHintBank: boolean;
     readonly search: string;
     readonly bulkText: string;
     readonly bulkMode: "append" | "replace";
@@ -199,6 +202,9 @@ export function GuessWordPage() {
         useState<GuessWordBankSummary | null>(null);
     const [deleteBusy, setDeleteBusy] = useState(false);
     const [deleteError, setDeleteError] = useState<string | null>(null);
+    const [hintBusy, setHintBusy] = useState<ReadonlySet<string>>(
+        () => new Set()
+    );
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const loadBanks = useCallback(async () => {
@@ -231,6 +237,7 @@ export function GuessWordPage() {
             mode: "create",
             name: "",
             words: [],
+            isHintBank: false,
             search: "",
             bulkText: "",
             bulkMode: "append",
@@ -247,6 +254,7 @@ export function GuessWordPage() {
             id: bank.id,
             name: bank.name,
             words: [],
+            isHintBank: bank.isHintBank,
             search: "",
             bulkText: "",
             bulkMode: "append",
@@ -259,7 +267,12 @@ export function GuessWordPage() {
             const detail = await fetchGuessWordBank(bank.id);
             setEditor((current) =>
                 current?.id === bank.id
-                    ? { ...current, words: detail.words, loading: false }
+                    ? {
+                          ...current,
+                          words: detail.words,
+                          isHintBank: detail.isHintBank,
+                          loading: false,
+                      }
                     : current
             );
         } catch (error) {
@@ -328,9 +341,17 @@ export function GuessWordPage() {
         patchEditor({ busy: true, error: null });
         try {
             if (editor.mode === "create") {
-                await createGuessWordBank({ name, words });
+                await createGuessWordBank({
+                    name,
+                    words,
+                    isHintBank: editor.isHintBank,
+                });
             } else if (editor.id !== undefined) {
-                await updateGuessWordBank(editor.id, { name, words });
+                await updateGuessWordBank(editor.id, {
+                    name,
+                    words,
+                    isHintBank: editor.isHintBank,
+                });
             }
             setEditor(null);
             await loadBanks();
@@ -343,6 +364,59 @@ export function GuessWordPage() {
             patchEditor({ busy: false, error: errorText(error) });
         }
     }, [editor, loadBanks, patchEditor]);
+
+    const toggleHintBank = useCallback(
+        async (bank: GuessWordBankSummary, next: boolean) => {
+            const previous = bank.isHintBank;
+            setHintBusy((current) => new Set(current).add(bank.id));
+            setBanks((current) =>
+                current.map((item) =>
+                    item.id === bank.id
+                        ? { ...item, isHintBank: next }
+                        : item
+                )
+            );
+            try {
+                const updated = await updateGuessWordBank(bank.id, {
+                    isHintBank: next,
+                });
+                setBanks((current) =>
+                    current.map((item) =>
+                        item.id === bank.id
+                            ? { ...item, isHintBank: updated.isHintBank }
+                            : item
+                    )
+                );
+                notifications.show({
+                    color: "teal",
+                    title: updated.isHintBank
+                        ? "提示词库已开启"
+                        : "提示词库已关闭",
+                    message: bank.name,
+                });
+            } catch {
+                setBanks((current) =>
+                    current.map((item) =>
+                        item.id === bank.id
+                            ? { ...item, isHintBank: previous }
+                            : item
+                    )
+                );
+                notifications.show({
+                    color: "red",
+                    title: "保存失败",
+                    message: "提示词库开关保存失败，已恢复原状态。",
+                });
+            } finally {
+                setHintBusy((current) => {
+                    const nextSet = new Set(current);
+                    nextSet.delete(bank.id);
+                    return nextSet;
+                });
+            }
+        },
+        []
+    );
 
     const toggleSelected = useCallback(
         (word: string) => {
@@ -542,7 +616,7 @@ export function GuessWordPage() {
                     <h1 className="page-title">猜词词库</h1>
                     <p className="page-lede">
                         维护全局词库；群主/管理员在群里用 <b>/猜词</b>{" "}
-                        选择要用的库。词表只在这里可见。
+                        选择要用的库。提示词库会参与所有群的定时提示候选，不影响隐藏词抽取。
                     </p>
                 </div>
                 <div className="page-actions">
@@ -626,11 +700,18 @@ export function GuessWordPage() {
                             个词
                         </span>
                     </div>
+                    <p className="gw-hint-legend">
+                        <Info size={13} strokeWidth={1.8} />
+                        <span>
+                            提示词库只影响定时提示候选；隐藏词仍从群已加入词库抽取。
+                        </span>
+                    </p>
                     <div className="gw-list" role="table">
                         <div className="gw-list__head" role="row">
                             <span>词库名</span>
                             <span>词数</span>
                             <span>使用群</span>
+                            <span>提示词库</span>
                             <span>更新时间</span>
                             <span className="gw-actions-head">操作</span>
                         </div>
@@ -658,6 +739,25 @@ export function GuessWordPage() {
                                 >
                                     {bank.usedByGroups} 个群
                                 </span>
+                                <div className="gw-hint-cell">
+                                    <Switch
+                                        size="sm"
+                                        label={
+                                            bank.isHintBank
+                                                ? "参与提示"
+                                                : "未参与"
+                                        }
+                                        ariaLabel={`提示词库：${bank.name}`}
+                                        checked={bank.isHintBank}
+                                        disabled={hintBusy.has(bank.id)}
+                                        onChange={(event) => {
+                                            void toggleHintBank(
+                                                bank,
+                                                event.target.checked
+                                            );
+                                        }}
+                                    />
+                                </div>
                                 <span className="gw-updated">
                                     {formatUpdatedAt(bank.updatedAt)}
                                 </span>
@@ -732,6 +832,32 @@ export function GuessWordPage() {
                                     }}
                                 />
                             </label>
+                            <div className="gw-hint-setting">
+                                <div>
+                                    <div className="gw-hint-setting__title">
+                                        作为提示词库
+                                    </div>
+                                    <p>
+                                        该词库的词会加入所有群的定时提示候选；隐藏词仍只从群词库中抽取。
+                                    </p>
+                                </div>
+                                <Switch
+                                    label={
+                                        editor.isHintBank
+                                            ? "参与提示"
+                                            : "未参与"
+                                    }
+                                    ariaLabel="作为提示词库"
+                                    checked={editor.isHintBank}
+                                    disabled={editor.busy}
+                                    onChange={(event) => {
+                                        patchEditor({
+                                            isHintBank: event.target.checked,
+                                            error: null,
+                                        });
+                                    }}
+                                />
+                            </div>
                             <div className="gw-word-head">
                                 <span className="gw-word-count">
                                     词表{" "}

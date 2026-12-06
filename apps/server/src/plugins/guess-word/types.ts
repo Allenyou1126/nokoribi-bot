@@ -2,6 +2,8 @@
 export type GuessWordBankRow = {
     id: string;
     name: string;
+    /** 0 = 普通词库，1 = 提示词库。 */
+    is_hint_bank: number;
     created_at: string;
     updated_at: string;
 };
@@ -80,6 +82,7 @@ export type GuessWordBankSummary = {
     readonly name: string;
     readonly wordCount: number;
     readonly usedByGroups: number;
+    readonly isHintBank: boolean;
     readonly createdAt: string;
     readonly updatedAt: string;
 };
@@ -89,6 +92,7 @@ export type GuessWordBankDetail = {
     readonly id: string;
     readonly name: string;
     readonly words: readonly string[];
+    readonly isHintBank: boolean;
     readonly createdAt: string;
     readonly updatedAt: string;
 };
@@ -102,12 +106,14 @@ export type GuessWordBankListItem = GuessWordBankSummary & {
 export type GuessWordBankInput = {
     readonly name: string;
     readonly words: readonly string[];
+    readonly isHintBank?: boolean;
 };
 
 /** 更新词库的输入；省略字段表示不改。 */
 export type GuessWordBankUpdate = {
     readonly name?: string;
     readonly words?: readonly string[];
+    readonly isHintBank?: boolean;
 };
 
 /** 词库限制。 */

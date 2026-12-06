@@ -656,7 +656,7 @@ export class GuessWordGame {
         groupId: string,
         hiddenWord: string
     ): Promise<readonly HintCandidate[]> {
-        const vectors = await this.#store.listGroupWordVectors(
+        const vectors = await this.#store.listHintCandidateVectors(
             groupId,
             GUESS_WORD_VECTOR_MODEL_KEY
         );

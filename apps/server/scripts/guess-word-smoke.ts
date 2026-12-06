@@ -280,6 +280,29 @@ async function testHintsData(store: GuessWordStore): Promise<void> {
         1
     );
 
+    const hintBank = await store.createBank({
+        name: "提示开关词库",
+        words: ["提示一", "提示二"],
+        isHintBank: true,
+    });
+    await store.insertBankWordVectors(
+        hintBank.id,
+        "hint-model",
+        new Map([
+            ["提示一", new Float32Array([0.2, 0.8])],
+            ["提示二", new Float32Array([0.3, 0.7])],
+        ])
+    );
+    const unjoined = await store.createBank({
+        name: "未加入普通词库",
+        words: ["普通"],
+    });
+    await store.insertBankWordVectors(
+        unjoined.id,
+        "hint-model",
+        new Map([["普通", new Float32Array([0.1, 0.9])]])
+    );
+
     const vectors = await store.listGroupWordVectors(
         GAME_GROUP_ID,
         "hint-model"
@@ -289,6 +312,40 @@ async function testHintsData(store: GuessWordStore): Promise<void> {
     assert.deepEqual([...(vectors.get("香蕉") ?? [])], [0, 1]);
     assert.deepEqual([...(vectors.get("橘子") ?? [])], [0.5, 0.5]);
     assert.equal(vectors.has("无向量词"), false);
+    assert.equal(vectors.has("提示一"), false);
+
+    const hintCandidates = await store.listHintCandidateVectors(
+        GAME_GROUP_ID,
+        "hint-model"
+    );
+    assert.equal(hintCandidates.size, 5);
+    assert.equal(hintCandidates.has("提示一"), true);
+    assert.equal(hintCandidates.has("提示二"), true);
+    assert.equal(hintCandidates.has("普通"), false);
+}
+
+async function testHintBankData(store: GuessWordStore): Promise<void> {
+    const normal = await store.createBank({
+        name: "提示开关普通库",
+        words: ["甲"],
+    });
+    assert.equal(normal.isHintBank, false);
+    const hint = await store.createBank({
+        name: "提示开关提示库",
+        words: ["乙"],
+        isHintBank: true,
+    });
+    assert.equal(hint.isHintBank, true);
+    const off = await store.updateBank(hint.id, { isHintBank: false });
+    assert.equal(off.isHintBank, false);
+    const list = await store.listBanks();
+    assert.equal(
+        list.find((bank) => bank.id === hint.id)?.isHintBank,
+        false
+    );
+    assert.equal((await store.getBank(hint.id)).isHintBank, false);
+    const on = await store.updateBank(hint.id, { isHintBank: true });
+    assert.equal(on.isHintBank, true);
 }
 
 function testHintSelection(): void {
@@ -471,8 +528,8 @@ async function testHintGame(store: GuessWordStore): Promise<void> {
     });
 
     let queryCount = 0;
-    const originalList = store.listGroupWordVectors.bind(store);
-    store.listGroupWordVectors = (bankGroupId, modelKey) => {
+    const originalList = store.listHintCandidateVectors.bind(store);
+    store.listHintCandidateVectors = (bankGroupId, modelKey) => {
         queryCount += 1;
         return originalList(bankGroupId, modelKey);
     };
@@ -601,7 +658,62 @@ async function testHintGame(store: GuessWordStore): Promise<void> {
     await game.pickHintWord(precomputeGroup, precomputeRound.id, 0, new Set());
     assert.equal(queryCount, beforeEnable + 1, "round start precomputes once");
 
-    store.listGroupWordVectors = originalList;
+    store.listHintCandidateVectors = originalList;
+}
+
+async function testHintBankGame(store: GuessWordStore): Promise<void> {
+    const joined = await store.createBank({
+        name: "提示并集主词库",
+        words: ["答案", "甲"],
+    });
+    const hintBank = await store.createBank({
+        name: "提示并集提示库",
+        words: ["提示"],
+        isHintBank: true,
+    });
+    const groupId = "hint-bank-group";
+    await store.addGroupBank(groupId, joined.id);
+    await store.setGroupEnabled(groupId, true);
+    await store.insertBankWordVectors(
+        joined.id,
+        GUESS_WORD_VECTOR_MODEL_KEY,
+        new Map([
+            ["答案", new Float32Array([1, 0])],
+            ["甲", new Float32Array([0.8, 0.6])],
+        ])
+    );
+    await store.insertBankWordVectors(
+        hintBank.id,
+        GUESS_WORD_VECTOR_MODEL_KEY,
+        new Map([
+            ["提示", new Float32Array([0.75, 0.6614378])],
+        ])
+    );
+    const round = await store.createRound({
+        id: "hint-bank-round",
+        groupId,
+        bankId: joined.id,
+        word: "答案",
+        roundNo: 1,
+        startedAt: "2026-12-04T10:00:00.000Z",
+    });
+    const game = new GuessWordGame({
+        store,
+        scorer: stubScorer,
+        now: () => new Date("2026-12-04T10:00:00.000Z"),
+        randomInt: () => 0,
+        topK: 2,
+    });
+    await game.feedback(groupId, round.id, "用户一");
+    await game.feedback(groupId, round.id, "用户二");
+    const hint = await game.pickHintWord(
+        groupId,
+        round.id,
+        50,
+        new Set()
+    );
+    assert.deepEqual(hint, { word: "提示", score: 75 });
+    await store.updateBank(hintBank.id, { isHintBank: false });
 }
 
 async function testHintScheduler(): Promise<void> {
@@ -1582,6 +1694,8 @@ async function main(): Promise<void> {
     testHintSelection();
     testTopKHelpers();
     await testHintsData(store);
+    await testHintBankData(store);
+    await testHintBankGame(store);
     await testHintGame(store);
     await testHintScheduler();
 

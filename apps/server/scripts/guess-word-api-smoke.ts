@@ -147,16 +147,22 @@ async function main(): Promise<void> {
     const created = await request(app, basePath, {
         method: "POST",
         token: owner.token,
-        body: { name: "HSK", words: ["苹果", "香蕉"] },
+        body: {
+            name: "HSK",
+            words: ["苹果", "香蕉"],
+            isHintBank: true,
+        },
     });
     expectStatus(created, 201);
     const createdBank = await readJson<{
         id: string;
         name: string;
         words: string[];
+        isHintBank: boolean;
     }>(created);
     assert.equal(createdBank.name, "HSK");
     assert.deepEqual(createdBank.words, ["苹果", "香蕉"]);
+    assert.equal(createdBank.isHintBank, true);
     assert.ok(changedBanks.includes(createdBank.id));
 
     const list = await request(app, basePath, { token: owner.token });
@@ -180,14 +186,35 @@ async function main(): Promise<void> {
         body: { words: ["苹果", "香蕉", "橘子"] },
     });
     expectStatus(updated, 200);
-    const updatedBank = await readJson<{ words: string[] }>(updated);
+    const updatedBank = await readJson<{
+        words: string[];
+        isHintBank: boolean;
+    }>(updated);
     assert.deepEqual(
         updatedBank.words,
         ["苹果", "香蕉", "橘子"].toSorted()
     );
+    assert.equal(updatedBank.isHintBank, true, "word update keeps the flag");
     assert.equal(
         changedBanks.filter((bankId) => bankId === createdBank.id).length,
         2
+    );
+
+    const hintOff = await request(app, `${basePath}/${createdBank.id}`, {
+        method: "PUT",
+        token: owner.token,
+        body: { isHintBank: false },
+    });
+    expectStatus(hintOff, 200);
+    const hintOffBank = await readJson<{ isHintBank: boolean }>(hintOff);
+    assert.equal(hintOffBank.isHintBank, false);
+    const listAfterHintOff = await readJson<{
+        banks: { id: string; isHintBank: boolean }[];
+    }>(await request(app, basePath, { token: owner.token }));
+    assert.equal(
+        listAfterHintOff.banks.find((bank) => bank.id === createdBank.id)
+            ?.isHintBank,
+        false
     );
 
     const splitImport = await request(app, `${basePath}/import`, {
@@ -244,12 +271,20 @@ async function main(): Promise<void> {
         body: { mode: "split", data: { HSK: ["只有"] } },
     });
     expectStatus(overwrite, 200);
-    const hskDetail = await readJson<{ words: string[] }>(
+    const hskDetail = await readJson<{
+        words: string[];
+        isHintBank: boolean;
+    }>(
         await request(app, `${basePath}/${createdBank.id}`, {
             token: owner.token,
         })
     );
     assert.deepEqual(hskDetail.words, ["只有"]);
+    assert.equal(
+        hskDetail.isHintBank,
+        false,
+        "import overwrite must preserve the hint-bank flag"
+    );
 
     await store.addGroupBank(GROUP_ID, createdBank.id);
     const inUseList = await readJson<{

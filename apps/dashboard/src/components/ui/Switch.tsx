@@ -3,6 +3,7 @@ import type { ChangeEvent } from "react";
 type SwitchProps = {
     readonly label: string;
     readonly checked: boolean;
+    readonly ariaLabel?: string;
     readonly onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
     readonly disabled?: boolean;
     readonly size?: "sm";
@@ -12,6 +13,7 @@ type SwitchProps = {
 export function Switch({
     label,
     checked,
+    ariaLabel,
     onChange,
     disabled = false,
     size,
@@ -33,6 +35,7 @@ export function Switch({
                 className="switch__input"
                 type="checkbox"
                 checked={checked}
+                aria-label={ariaLabel ?? label}
                 onChange={onChange}
                 disabled={disabled}
             />
