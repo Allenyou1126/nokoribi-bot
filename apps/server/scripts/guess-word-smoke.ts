@@ -1,4 +1,4 @@
-/* oxlint-disable no-console, max-statements, max-lines, max-lines-per-function, no-await-expression-member, import/max-dependencies -- 冒烟脚本集中验证数据层、游戏、命令与监听，按主线顺序断言 */
+/* oxlint-disable no-console, max-statements, max-lines, max-lines-per-function, no-await-expression-member, no-await-in-loop, no-promise-executor-return, import/max-dependencies -- 冒烟脚本集中验证数据层、游戏、命令与监听，按主线顺序断言；假计时器测试需要顺序等待 */
 
 import assert from "node:assert/strict";
 
@@ -13,7 +13,6 @@ import type {
 } from "../src/libs/command";
 import type { DatabaseSchema } from "../src/libs/database/schema";
 import { SchemaRegistry } from "../src/libs/database/schema";
-import { GuessWordBankVectorizer } from "../src/plugins/guess-word/bank-vectorizer";
 import { registerGuessWordCommands } from "../src/plugins/guess-word/commands";
 import {
     GuessWordInUseError,
@@ -21,10 +20,14 @@ import {
     GuessWordValidationError,
 } from "../src/plugins/guess-word/errors";
 import { DEFAULT_GUESS_WORD_CONFIG, parseGuessWordConfig } from "../src/plugins/guess-word/config";
+import { GuessWordBankVectorizer, GUESS_WORD_VECTOR_MODEL_KEY } from "../src/plugins/guess-word/bank-vectorizer";
 import { GuessWordGame } from "../src/plugins/guess-word/game";
+import { GuessWordHintScheduler } from "../src/plugins/guess-word/hint-scheduler";
+import { selectHintWord } from "../src/plugins/guess-word/hint-selection";
 import type { GuessWordScorerLike } from "../src/plugins/guess-word/game";
 import { attachGuessWordListener } from "../src/plugins/guess-word/listener";
-import { leaderboardMarkdown } from "../src/plugins/guess-word/messages";
+import { hintMessage, leaderboardMarkdown } from "../src/plugins/guess-word/messages";
+import { candidateKey, topKContainsText } from "../src/plugins/guess-word/topk";
 import {
     GuessWordStore,
     registerGuessWordSchema,
@@ -221,6 +224,529 @@ async function testBankVectorizer(
             .size,
         0
     );
+}
+
+async function testHintsData(store: GuessWordStore): Promise<void> {
+    assert.equal(DEFAULT_GUESS_WORD_CONFIG.hintIntervalMinutes, 10);
+    assert.equal(
+        parseGuessWordConfig({ hintIntervalMinutes: 1 }).hintIntervalMinutes,
+        1
+    );
+    assert.throws(
+        () => parseGuessWordConfig({ hintIntervalMinutes: 0 }),
+        /hintIntervalMinutes/u
+    );
+    assert.throws(
+        () => parseGuessWordConfig({ hintIntervalMinutes: 1441 }),
+        /hintIntervalMinutes/u
+    );
+
+    const first = await store.createBank({
+        name: "提示词库甲",
+        words: ["苹果", "香蕉"],
+    });
+    const second = await store.createBank({
+        name: "提示词库乙",
+        words: ["香蕉", "橘子"],
+    });
+    await store.insertBankWordVectors(
+        first.id,
+        "hint-model",
+        new Map([
+            ["苹果", new Float32Array([1, 0])],
+            ["香蕉", new Float32Array([0, 1])],
+        ])
+    );
+    await store.insertBankWordVectors(
+        second.id,
+        "hint-model",
+        new Map([
+            ["香蕉", new Float32Array([0, 1])],
+            ["橘子", new Float32Array([0.5, 0.5])],
+        ])
+    );
+    await store.addGroupBank(GAME_GROUP_ID, first.id);
+    await store.addGroupBank(GAME_GROUP_ID, second.id);
+    const group = await store.ensureGroup(GAME_GROUP_ID);
+    assert.equal(group.hints_enabled, 1);
+    await store.setGroupHintsEnabled(GAME_GROUP_ID, false);
+    assert.equal(
+        (await store.getGroup(GAME_GROUP_ID))?.hints_enabled,
+        0
+    );
+    await store.setGroupHintsEnabled(GAME_GROUP_ID, true);
+    assert.equal(
+        (await store.getGroup(GAME_GROUP_ID))?.hints_enabled,
+        1
+    );
+
+    const vectors = await store.listGroupWordVectors(
+        GAME_GROUP_ID,
+        "hint-model"
+    );
+    assert.equal(vectors.size, 3);
+    assert.deepEqual([...(vectors.get("苹果") ?? [])], [1, 0]);
+    assert.deepEqual([...(vectors.get("香蕉") ?? [])], [0, 1]);
+    assert.deepEqual([...(vectors.get("橘子") ?? [])], [0.5, 0.5]);
+    assert.equal(vectors.has("无向量词"), false);
+}
+
+function testHintSelection(): void {
+    const primary = selectHintWord({
+        candidates: [
+            { word: "四十五", score: 45 },
+            { word: "五十一", score: 51 },
+            { word: "六十", score: 60 },
+        ],
+        top1Score: 50,
+        excludedWords: new Set(),
+    });
+    assert.deepEqual(primary, { word: "六十", score: 60 });
+
+    const floor = selectHintWord({
+        candidates: [
+            { word: "四十九", score: 49 },
+            { word: "五十", score: 50 },
+        ],
+        top1Score: 20,
+        excludedWords: new Set(),
+    });
+    assert.deepEqual(floor, { word: "五十", score: 50 });
+
+    const downward = selectHintWord({
+        candidates: [
+            { word: "四十五", score: 45 },
+            { word: "五十一", score: 51 },
+        ],
+        top1Score: 50,
+        excludedWords: new Set(),
+    });
+    assert.deepEqual(downward, { word: "五十一", score: 51 });
+
+    const belowFloor = selectHintWord({
+        candidates: [
+            { word: "四十", score: 40 },
+            { word: "四十五", score: 45 },
+        ],
+        top1Score: 20,
+        excludedWords: new Set(),
+    });
+    assert.deepEqual(belowFloor, { word: "四十五", score: 45 });
+
+    const overHundred = selectHintWord({
+        candidates: [
+            { word: "九十七", score: 97 },
+            { word: "九十八", score: 98 },
+        ],
+        top1Score: 99,
+        excludedWords: new Set(),
+    });
+    assert.deepEqual(overHundred, { word: "九十八", score: 98 });
+
+    const excluded = selectHintWord({
+        candidates: [
+            { word: "六十", score: 60 },
+            { word: "七十", score: 70 },
+        ],
+        top1Score: 50,
+        excludedWords: new Set([candidateKey("六十")]),
+    });
+    assert.deepEqual(excluded, { word: "七十", score: 70 });
+
+    const tie = selectHintWord({
+        candidates: [
+            { word: "乙", score: 60 },
+            { word: "甲", score: 60 },
+        ],
+        top1Score: 50,
+        excludedWords: new Set(),
+    });
+    assert.deepEqual(tie, { word: "乙", score: 60 });
+
+    assert.equal(
+        selectHintWord({
+            candidates: [],
+            top1Score: 50,
+            excludedWords: new Set(),
+        }),
+        null
+    );
+
+    const entries = [
+        { text: "乙", score: 60 },
+        { text: "甲", score: 50 },
+    ];
+    const withList = hintMessage(
+        { word: "甲", score: 80 },
+        entries,
+        2,
+        true
+    );
+    assert.match(withList, /80\.0/u);
+    assert.match(withList, /本轮相近词 Top2/u);
+    const withoutList = hintMessage(
+        { word: "甲", score: 30 },
+        entries,
+        2,
+        false
+    );
+    assert.match(withoutList, /30\.0/u);
+    assert.doesNotMatch(withoutList, /本轮相近词/u);
+}
+
+function testTopKHelpers(): void {
+    assert.equal(candidateKey("  Ａ  B  "), "a b");
+    const entries = [
+        { text: "苹果", score: 60 },
+        { text: "香蕉", score: 50 },
+    ];
+    assert.equal(topKContainsText(entries, "苹果"), true);
+    assert.equal(topKContainsText(entries, " 苹果 "), true);
+    assert.equal(topKContainsText(entries, "苹果好吃"), false);
+    assert.equal(topKContainsText(entries, "橘子"), false);
+}
+
+async function testHintGame(store: GuessWordStore): Promise<void> {
+    const bank = await store.createBank({
+        name: "提示游戏词库",
+        words: ["答案", "甲", "乙", "丙"],
+    });
+    const groupId = "hint-game-group";
+    await store.addGroupBank(groupId, bank.id);
+    await store.setGroupEnabled(groupId, true);
+    await store.insertBankWordVectors(
+        bank.id,
+        GUESS_WORD_VECTOR_MODEL_KEY,
+        new Map([
+            ["答案", new Float32Array([1, 0])],
+            ["甲", new Float32Array([0.8, 0.6])],
+            ["乙", new Float32Array([0.6, 0.8])],
+            ["丙", new Float32Array([0.7, 0.7141428])],
+        ])
+    );
+    const round = await store.createRound({
+        id: "hint-round-1",
+        groupId,
+        bankId: bank.id,
+        word: "答案",
+        roundNo: 1,
+        startedAt: "2026-12-04T10:00:00.000Z",
+    });
+    const callbacks = {
+        full: 0,
+        top1: 0,
+        discarded: 0,
+    };
+    const scores = new Map([
+        ["乙", 60],
+        ["用户", 50],
+        ["丙", 70],
+    ]);
+    const scorer: GuessWordScorerLike = {
+        newRound(word) {
+            return Promise.resolve({
+                word,
+                wordLength: [...word].length,
+                score: (text: string) =>
+                    Promise.resolve(scores.get(text.trim()) ?? 0),
+                feedback: () => Promise.resolve(null),
+            });
+        },
+    };
+    const game = new GuessWordGame({
+        store,
+        scorer,
+        topK: 2,
+        now: () => new Date("2026-12-04T10:00:00.000Z"),
+        randomInt: () => 0,
+        onTopKFull: () => {
+            callbacks.full += 1;
+        },
+        onTop1Updated: () => {
+            callbacks.top1 += 1;
+        },
+        onRoundDiscarded: () => {
+            callbacks.discarded += 1;
+        },
+    });
+
+    let queryCount = 0;
+    const originalList = store.listGroupWordVectors.bind(store);
+    store.listGroupWordVectors = (bankGroupId, modelKey) => {
+        queryCount += 1;
+        return originalList(bankGroupId, modelKey);
+    };
+
+    await game.feedback(groupId, round.id, "乙");
+    await game.feedback(groupId, round.id, "用户");
+    assert.equal(callbacks.full, 1);
+    assert.equal(callbacks.top1, 0);
+    await game.feedback(groupId, round.id, "丙");
+    assert.equal(callbacks.top1, 1);
+
+    const topK = await game.getTopK(groupId);
+    assert.deepEqual(
+        topK?.map((entry) => entry.text),
+        ["丙", "乙"]
+    );
+
+    const hint = await game.pickHintWord(groupId, round.id, 70, new Set());
+    assert.deepEqual(hint, { word: "甲", score: 80 });
+    assert.equal(queryCount, 1);
+    const secondHint = await game.pickHintWord(
+        groupId,
+        round.id,
+        70,
+        new Set()
+    );
+    assert.deepEqual(secondHint, { word: "甲", score: 80 });
+    assert.equal(queryCount, 1, "hint candidates must be computed once");
+
+    const record = await game.recordHintInTopK(
+        groupId,
+        round.id,
+        "甲",
+        80
+    );
+    assert.ok(record !== null);
+    assert.equal(record.entered, true);
+    assert.equal(record.top1Changed, true);
+    assert.deepEqual(
+        (await game.getTopK(groupId))?.map((entry) => entry.text),
+        ["甲", "丙"]
+    );
+
+    const low = await game.recordHintInTopK(
+        groupId,
+        round.id,
+        "乙",
+        10
+    );
+    assert.ok(low !== null);
+    assert.equal(low.entered, false);
+    assert.equal(low.top1Changed, false);
+
+    const fallbackHint = await game.pickHintWord(
+        groupId,
+        round.id,
+        80,
+        new Set()
+    );
+    assert.deepEqual(fallbackHint, { word: "乙", score: 60 });
+
+    const off = await game.toggleHints(groupId);
+    assert.deepEqual(off, { status: "enabled", enabled: false });
+    const on = await game.toggleHints(groupId);
+    assert.deepEqual(on, { status: "enabled", enabled: true });
+
+    await game.skip(groupId);
+    assert.equal(callbacks.discarded, 1);
+
+    const excludedBank = await store.createBank({
+        name: "提示排除词库",
+        words: ["答案", "甲", "丁"],
+    });
+    const excludedGroup = "hint-exclusion-group";
+    await store.addGroupBank(excludedGroup, excludedBank.id);
+    await store.setGroupEnabled(excludedGroup, true);
+    await store.insertBankWordVectors(
+        excludedBank.id,
+        GUESS_WORD_VECTOR_MODEL_KEY,
+        new Map([
+            ["答案", new Float32Array([1, 0])],
+            ["甲", new Float32Array([0.9, 0.43589])],
+            ["丁", new Float32Array([0.8, 0.6])],
+        ])
+    );
+    const excludedRound = await store.createRound({
+        id: "hint-exclusion-round",
+        groupId: excludedGroup,
+        bankId: excludedBank.id,
+        word: "答案",
+        roundNo: 1,
+        startedAt: "2026-12-04T10:00:00.000Z",
+    });
+    scores.set("丁", 50);
+    scores.set("用户2", 40);
+    await game.feedback(excludedGroup, excludedRound.id, "丁");
+    await game.feedback(excludedGroup, excludedRound.id, "用户2");
+    const excludedHint = await game.pickHintWord(
+        excludedGroup,
+        excludedRound.id,
+        50,
+        new Set()
+    );
+    assert.deepEqual(excludedHint, { word: "甲", score: 90 });
+
+    const precomputeBank = await store.createBank({
+        name: "提示预计算词库",
+        words: ["答案", "甲"],
+    });
+    const precomputeGroup = "hint-precompute-group";
+    await store.addGroupBank(precomputeGroup, precomputeBank.id);
+    await store.insertBankWordVectors(
+        precomputeBank.id,
+        GUESS_WORD_VECTOR_MODEL_KEY,
+        new Map([
+            ["答案", new Float32Array([1, 0])],
+            ["甲", new Float32Array([0.8, 0.6])],
+        ])
+    );
+    const beforeEnable = queryCount;
+    const enabled = await game.enable(precomputeGroup);
+    assert.equal(enabled.status, "enabled");
+    assert.equal(queryCount, beforeEnable + 1);
+    const precomputeRound = await game.getCurrentRound(precomputeGroup);
+    assert.ok(precomputeRound !== undefined);
+    await game.pickHintWord(precomputeGroup, precomputeRound.id, 0, new Set());
+    assert.equal(queryCount, beforeEnable + 1, "round start precomputes once");
+
+    store.listGroupWordVectors = originalList;
+}
+
+async function testHintScheduler(): Promise<void> {
+    const group = {
+        group_id: "hint-scheduler-group",
+        enabled: 1,
+        hints_enabled: 1,
+        created_at: "2026-12-04T10:00:00.000Z",
+        updated_at: "2026-12-04T10:00:00.000Z",
+    };
+    const round = {
+        id: "hint-scheduler-round",
+        group_id: group.group_id,
+        bank_id: "hint-bank",
+        word: "答案",
+        round_no: 1,
+        started_at: "2026-12-04T10:00:00.000Z",
+        ended_at: null,
+        winner_openid: null,
+        winner_name: null,
+    };
+    let entries = [
+        { text: "乙", score: 60 },
+        { text: "甲", score: 50 },
+    ];
+    let hint: { word: string; score: number } | null = {
+        word: "甲",
+        score: 80,
+    };
+    let record: {
+        entries: typeof entries;
+        entered: boolean;
+        top1Changed: boolean;
+    } = {
+        entries: [
+            { text: "甲", score: 80 },
+            { text: "乙", score: 60 },
+        ],
+        entered: true,
+        top1Changed: true,
+    };
+    const sent: string[] = [];
+    const timers = new Map<
+        number,
+        { fn: () => void; delay: number }
+    >();
+    let nextTimerId = 1;
+    let cleared = 0;
+    const scheduler = new GuessWordHintScheduler({
+        bot: {
+            sendGroupMessage: (_groupId: string, message: unknown) => {
+                sent.push(String(message));
+                return Promise.resolve();
+            },
+        } as never,
+        game: {
+            topK: 2,
+            getGroup: () => Promise.resolve(group),
+            getCurrentRound: () => Promise.resolve(round),
+            getTopK: () => Promise.resolve(entries),
+            pickHintWord: () => Promise.resolve(hint),
+            recordHintInTopK: () => {
+                ({ entries } = record);
+                return Promise.resolve(record);
+            },
+        } as never,
+        intervalMinutes: 10,
+        setTimeoutFn: (fn, delay) => {
+            const id = nextTimerId;
+            nextTimerId += 1;
+            timers.set(id, { fn, delay });
+            return id;
+        },
+        clearTimeoutFn: (handle) => {
+            if (timers.delete(handle as number)) {
+                cleared += 1;
+            }
+        },
+    });
+
+    const runOneTimer = async (): Promise<void> => {
+        const first = timers.entries().next().value;
+        assert.ok(first !== undefined);
+        const [id, timer] = first;
+        timers.delete(id);
+        timer.fn();
+        for (let index = 0; index < 4; index += 1) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+    };
+
+    scheduler.onTopKFull(group.group_id, round.id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 1);
+    assert.equal(timers.values().next().value?.delay, 600_000);
+
+    await runOneTimer();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /甲/u);
+    assert.match(sent[0], /80\.0/u);
+    assert.match(sent[0], /本轮相近词 Top2/u);
+    assert.equal(timers.size, 1);
+
+    scheduler.onTop1Updated(group.group_id, round.id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.ok(cleared >= 1);
+    assert.equal(timers.size, 1);
+
+    group.hints_enabled = 0;
+    scheduler.refresh(group.group_id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 0);
+
+    group.hints_enabled = 1;
+    hint = null;
+    scheduler.onTopKFull(group.group_id, round.id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    await runOneTimer();
+    assert.equal(sent.length, 1, "no hint means no message");
+    assert.equal(timers.size, 1, "missing candidate still schedules next tick");
+
+    hint = { word: "丙", score: 30 };
+    record = {
+        entries,
+        entered: false,
+        top1Changed: false,
+    };
+    await runOneTimer();
+    assert.equal(sent.length, 2);
+    assert.match(sent[1], /30\.0/u);
+    assert.doesNotMatch(sent[1], /本轮相近词/u);
+
+    scheduler.onRoundDiscarded(group.group_id, round.id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 0);
 }
 
 async function testGame(store: GuessWordStore): Promise<void> {
@@ -501,6 +1027,7 @@ async function testTopK(store: GuessWordStore): Promise<void> {
             ideaScore: 30,
             fireScore: 40,
             maxWordsPerBank: 5000,
+            hintIntervalMinutes: 10,
         }
     );
     assert.equal(parseGuessWordConfig({ maxWordsPerBank: 0 }).maxWordsPerBank, 0);
@@ -624,7 +1151,17 @@ async function testCommands(
         now: () => new Date("2026-12-04T10:00:00.000Z"),
         randomInt: () => 0,
     });
-    registerGuessWordCommands({ cmd, game });
+    const hintRefreshes: string[] = [];
+    registerGuessWordCommands({
+        cmd,
+        game,
+        hints: {
+            intervalMinutes: 10,
+            refresh: (groupId) => {
+                hintRefreshes.push(groupId);
+            },
+        },
+    });
     assert.equal(cmd.match("猜词分数"), undefined);
     assert.equal(cmd.match("猜词字数"), undefined);
 
@@ -648,6 +1185,7 @@ async function testCommands(
         "/猜词 开启",
         "/猜词 关闭",
         "/猜词 跳过",
+        "/猜词 提示",
         "/猜词 词库",
         "/猜词 分数",
         "/猜词 字数",
@@ -786,6 +1324,22 @@ async function testCommands(
     assert.equal(quotedElement.type, "reply");
     assert.equal(quotedElement.data.id, "quote-message");
     assert.equal(quotedElement.data.ref_idx, "REFIDX_QUOTE");
+
+    await cmd.dispatch("猜词 提示", member.session);
+    assert.equal(
+        replyText(member.replies.at(-1)),
+        "只有群主或管理员可以操作猜词。"
+    );
+    assert.equal((await game.getGroup(COMMAND_GROUP_ID))?.hints_enabled, 1);
+    await cmd.dispatch("猜词 提示", manager.session);
+    assert.equal(replyText(manager.replies.at(-1)), "定时提示已关闭。");
+    assert.equal((await game.getGroup(COMMAND_GROUP_ID))?.hints_enabled, 0);
+    await cmd.dispatch("猜词 提示", manager.session);
+    assert.match(replyText(manager.replies.at(-1)), /定时提示已开启/u);
+    assert.match(replyText(manager.replies.at(-1)), /10 分钟/u);
+    assert.equal((await game.getGroup(COMMAND_GROUP_ID))?.hints_enabled, 1);
+    assert.equal(hintRefreshes.length, 2);
+    assert.equal(hintRefreshes[0], COMMAND_GROUP_ID);
 
     await cmd.dispatch("猜词 关闭", manager.session);
     assert.equal(await game.getCurrentRound(COMMAND_GROUP_ID), undefined);
@@ -997,6 +1551,11 @@ async function main(): Promise<void> {
     await testBankLimits(db);
     await testBankVectors(store);
     await testBankVectorizer(db, store);
+    testHintSelection();
+    testTopKHelpers();
+    await testHintsData(store);
+    await testHintGame(store);
+    await testHintScheduler();
 
     const commandRegistry = await testCommands(store);
     await testListener(store, commandRegistry);

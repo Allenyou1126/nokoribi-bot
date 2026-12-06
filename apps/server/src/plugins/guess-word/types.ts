@@ -28,6 +28,8 @@ export type GuessWordGroupRow = {
     group_id: string;
     /** 0 = 关闭，1 = 开启。 */
     enabled: number;
+    /** 0 = 定时提示关闭，1 = 开启。 */
+    hints_enabled: number;
     created_at: string;
     updated_at: string;
 };

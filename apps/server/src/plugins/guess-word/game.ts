@@ -4,6 +4,12 @@ import { randomInt as cryptoRandomInt, randomUUID } from "node:crypto";
 
 import type { Logger } from "log4js";
 
+import { GUESS_WORD_VECTOR_MODEL_KEY } from "./bank-vectorizer";
+import {
+    selectHintWord,
+    vectorSimilarity,
+} from "./hint-selection";
+import type { HintCandidate } from "./hint-selection";
 import type { GuessWordStore } from "./store";
 import {
     DEFAULT_GUESS_WORD_THRESHOLDS,
@@ -12,6 +18,7 @@ import {
 } from "./thresholds";
 import type { GuessWordThresholds } from "./thresholds";
 import {
+    candidateKey,
     DEFAULT_TOP_K,
     formatTopK,
     insertTopK,
@@ -58,6 +65,9 @@ export type GuessWordGameOptions = {
     readonly randomInt?: (maxExclusive: number) => number;
     readonly thresholds?: GuessWordThresholds;
     readonly topK?: number;
+    readonly onTopKFull?: (groupId: string, roundId: string) => void;
+    readonly onTop1Updated?: (groupId: string, roundId: string) => void;
+    readonly onRoundDiscarded?: (groupId: string, roundId: string) => void;
 };
 
 export type AddBankResult =
@@ -108,6 +118,16 @@ export type SkipResult =
     | { readonly status: "disabled" }
     | { readonly status: "no-round" };
 
+export type HintRecordResult = {
+    readonly entries: readonly GuessWordTopKEntry[];
+    readonly entered: boolean;
+    readonly top1Changed: boolean;
+};
+
+export type HintToggleResult =
+    | { readonly status: "disabled" }
+    | { readonly status: "enabled"; readonly enabled: boolean };
+
 export type GuessWordGameStatus = {
     readonly group: GuessWordGroupRow | undefined;
     readonly round: GuessWordRoundRow | undefined;
@@ -132,6 +152,19 @@ export class GuessWordGame {
         string,
         Promise<GuessWordRoundLike>
     >();
+    readonly #hintCandidates = new Map<
+        string,
+        Promise<readonly HintCandidate[]>
+    >();
+    readonly #onTopKFull:
+        | ((groupId: string, roundId: string) => void)
+        | undefined;
+    readonly #onTop1Updated:
+        | ((groupId: string, roundId: string) => void)
+        | undefined;
+    readonly #onRoundDiscarded:
+        | ((groupId: string, roundId: string) => void)
+        | undefined;
 
     constructor(options: GuessWordGameOptions) {
         this.#store = options.store;
@@ -144,6 +177,9 @@ export class GuessWordGame {
         this.#randomInt =
             options.randomInt ??
             ((maxExclusive) => cryptoRandomInt(0, maxExclusive));
+        this.#onTopKFull = options.onTopKFull;
+        this.#onTop1Updated = options.onTop1Updated;
+        this.#onRoundDiscarded = options.onRoundDiscarded;
     }
 
     getGroup(groupId: string): Promise<GuessWordGroupRow | undefined> {
@@ -189,6 +225,86 @@ export class GuessWordGame {
             this.#store.getGroupBankIds(groupId),
         ]);
         return { group, round, bankIds };
+    }
+
+    toggleHints(groupId: string): Promise<HintToggleResult> {
+        return this.#withGroup(groupId, async () => {
+            const group = await this.#store.getGroup(groupId);
+            if (group === undefined || group.enabled !== 1) {
+                return { status: "disabled" };
+            }
+            const enabled = group.hints_enabled !== 1;
+            await this.#store.setGroupHintsEnabled(groupId, enabled);
+            return { status: "enabled", enabled };
+        });
+    }
+
+    // oxlint-disable-next-line max-params -- 游戏提示需要群、轮次、Top1 与排除集合
+    async pickHintWord(
+        groupId: string,
+        roundId: string,
+        top1Score: number,
+        excludedWords: ReadonlySet<string>
+    ): Promise<HintCandidate | null> {
+        const current = await this.#store.getCurrentRound(groupId);
+        if (current === undefined || current.id !== roundId) {
+            return null;
+        }
+        let candidates = this.#hintCandidates.get(roundId);
+        if (candidates === undefined) {
+            candidates = this.#prepareHintCandidates(groupId, current);
+        }
+        const entries = this.#topKEntries.get(roundId) ?? [];
+        const excluded = new Set<string>();
+        for (const word of excludedWords) {
+            excluded.add(candidateKey(word));
+        }
+        for (const entry of entries) {
+            excluded.add(candidateKey(entry.text));
+        }
+        return selectHintWord({
+            candidates: await candidates,
+            top1Score,
+            excludedWords: excluded,
+        });
+    }
+
+    // oxlint-disable-next-line max-params -- 回写需要群、轮次、词与分数
+    recordHintInTopK(
+        groupId: string,
+        roundId: string,
+        word: string,
+        score: number
+    ): Promise<HintRecordResult | null> {
+        return this.#withGroup(groupId, async () => {
+            const current = await this.#store.getCurrentRound(groupId);
+            if (current === undefined || current.id !== roundId) {
+                return null;
+            }
+            const previous = this.#topKEntries.get(roundId) ?? [];
+            const updated = insertTopK({
+                entries: previous,
+                text: word,
+                score,
+                minScore: this.#thresholds.minTopScore,
+                k: this.#topK,
+            });
+            if (updated.entered) {
+                this.#topKEntries.set(roundId, updated.entries);
+            }
+            const [previousTop] = previous;
+            const [nextTop] = updated.entries;
+            const top1Changed =
+                previousTop !== undefined &&
+                nextTop !== undefined &&
+                (previousTop.score !== nextTop.score ||
+                    previousTop.text !== nextTop.text);
+            return {
+                entries: updated.entries,
+                entered: updated.entered,
+                top1Changed,
+            };
+        });
     }
 
     addBank(groupId: string, bankId: string): Promise<AddBankResult> {
@@ -376,6 +492,12 @@ export class GuessWordGame {
             }
             this.#scorerRounds.delete(round.id);
             this.#topKEntries.delete(round.id);
+            this.#hintCandidates.delete(round.id);
+            this.#emit(this.#onRoundDiscarded, groupId, round.id);
+            const nextCurrent = await this.#store.getCurrentRound(groupId);
+            if (nextCurrent !== undefined) {
+                await this.#prepareHintCandidates(groupId, nextCurrent);
+            }
             return {
                 status: "correct",
                 word: round.word,
@@ -421,8 +543,12 @@ export class GuessWordGame {
             return null;
         }
 
+        const previousEntries = this.#topKEntries.get(roundId) ?? [];
+        const [previousTop] = previousEntries;
+        const wasFull =
+            this.#topK > 0 && previousEntries.length >= this.#topK;
         const updated = insertTopK({
-            entries: this.#topKEntries.get(roundId) ?? [],
+            entries: previousEntries,
             text,
             score,
             minScore: this.#thresholds.minTopScore,
@@ -430,6 +556,21 @@ export class GuessWordGame {
         });
         if (updated.entered) {
             this.#topKEntries.set(roundId, updated.entries);
+            const nowFull =
+                this.#topK > 0 && updated.entries.length >= this.#topK;
+            if (!wasFull && nowFull) {
+                this.#emit(this.#onTopKFull, groupId, roundId);
+            }
+            const [nextTop] = updated.entries;
+            if (
+                wasFull &&
+                previousTop !== undefined &&
+                nextTop !== undefined &&
+                (previousTop.score !== nextTop.score ||
+                    previousTop.text !== nextTop.text)
+            ) {
+                this.#emit(this.#onTop1Updated, groupId, roundId);
+            }
         }
         let feedback = feedbackFor(
             score,
@@ -469,6 +610,77 @@ export class GuessWordGame {
         return this.#store.listBanksForGroup(groupId);
     }
 
+    #emit(
+        callback:
+            | ((groupId: string, roundId: string) => void)
+            | undefined,
+        groupId: string,
+        roundId: string
+    ): void {
+        if (callback === undefined) {
+            return;
+        }
+        try {
+            callback(groupId, roundId);
+        } catch (error) {
+            this.#logger?.warn(
+                "Guess word callback failed.",
+                error instanceof Error ? error.message : String(error)
+            );
+        }
+    }
+
+    #prepareHintCandidates(
+        groupId: string,
+        round: GuessWordRoundRow
+    ): Promise<readonly HintCandidate[]> {
+        const existing = this.#hintCandidates.get(round.id);
+        if (existing !== undefined) {
+            return existing;
+        }
+        const promise = this.#computeHintCandidates(
+            groupId,
+            round.word
+        ).catch((error: unknown) => {
+            this.#logger?.warn(
+                "Guess word hint precomputation failed.",
+                error instanceof Error ? error.message : String(error)
+            );
+            return [];
+        });
+        this.#hintCandidates.set(round.id, promise);
+        return promise;
+    }
+
+    async #computeHintCandidates(
+        groupId: string,
+        hiddenWord: string
+    ): Promise<readonly HintCandidate[]> {
+        const vectors = await this.#store.listGroupWordVectors(
+            groupId,
+            GUESS_WORD_VECTOR_MODEL_KEY
+        );
+        const hidden = vectors.get(hiddenWord);
+        if (hidden === undefined) {
+            return [];
+        }
+        const candidates: HintCandidate[] = [];
+        for (const [word, vector] of vectors) {
+            if (word === hiddenWord) {
+                continue;
+            }
+            candidates.push({
+                word,
+                score: vectorSimilarity(hidden, vector),
+            });
+        }
+        return candidates.toSorted(
+            (left, right) =>
+                left.score - right.score ||
+                compareWord(left.word, right.word)
+        );
+    }
+
     #withGroup<T>(groupId: string, task: () => Promise<T>): Promise<T> {
         const previous = this.#queues.get(groupId) ?? Promise.resolve();
         const run = previous.catch(() => null).then(task);
@@ -487,8 +699,16 @@ export class GuessWordGame {
         if (current !== undefined) {
             this.#scorerRounds.delete(current.id);
             this.#topKEntries.delete(current.id);
+            this.#hintCandidates.delete(current.id);
         }
         await this.#store.deleteCurrentRound(groupId);
+        if (current !== undefined) {
+            this.#emit(
+                this.#onRoundDiscarded,
+                groupId,
+                current.id
+            );
+        }
     }
 
     async #startRound(groupId: string): Promise<GuessWordRoundRow | undefined> {
@@ -498,7 +718,7 @@ export class GuessWordGame {
             await this.#store.setGroupEnabled(groupId, false);
             return undefined;
         }
-        return this.#store.createRound({
+        const round = await this.#store.createRound({
             id: randomUUID(),
             groupId,
             bankId: candidate.bankId,
@@ -506,6 +726,8 @@ export class GuessWordGame {
             roundNo: await this.#store.nextRoundNumber(groupId),
             startedAt: this.#now().toISOString(),
         });
+        await this.#prepareHintCandidates(groupId, round);
+        return round;
     }
 
     async #pickNextRound(
@@ -545,6 +767,16 @@ export class GuessWordGame {
         );
         return pool[index];
     }
+}
+
+function compareWord(left: string, right: string): number {
+    if (left < right) {
+        return -1;
+    }
+    if (left > right) {
+        return 1;
+    }
+    return 0;
 }
 
 function normalizeUserName(userName: string): string {

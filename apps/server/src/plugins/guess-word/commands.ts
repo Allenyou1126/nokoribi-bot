@@ -7,6 +7,7 @@ import type { CommandRegistry, CommandSession } from "@/libs/command";
 import { param } from "@/libs/command";
 
 import type { GuessWordGame } from "./game";
+import type { GuessWordHintScheduler } from "./hint-scheduler";
 import * as messages from "./messages";
 import { isGroupManager } from "./roles";
 import { formatTopK } from "./topk";
@@ -15,6 +16,10 @@ import type { GuessWordBankListItem } from "./types";
 export type GuessWordCommandDependencies = {
     readonly cmd: CommandRegistry;
     readonly game: GuessWordGame;
+    readonly hints: Pick<
+        GuessWordHintScheduler,
+        "intervalMinutes" | "refresh"
+    >;
     readonly logger?: Logger;
 };
 
@@ -150,11 +155,36 @@ async function handleAdminAction(
     return true;
 }
 
+async function handleHintToggle(
+    session: GroupMessageEvent,
+    game: GuessWordGame,
+    hints: Pick<GuessWordHintScheduler, "intervalMinutes" | "refresh">
+): Promise<void> {
+    if (!isGroupManager(session)) {
+        await messages.replyQuoted(session, messages.NO_PERMISSION);
+        return;
+    }
+    const result = await game.toggleHints(session.group_id);
+    if (result.status === "disabled") {
+        await messages.replyQuoted(session, messages.NOT_ENABLED);
+        return;
+    }
+    hints.refresh(session.group_id);
+    await messages.replyQuoted(
+        session,
+        messages.hintToggleMessage(
+            result.enabled,
+            hints.intervalMinutes
+        )
+    );
+}
+
 // oxlint-disable-next-line max-params -- 命令解析与 game/logger 需要一起传递
 async function handleGuessWordCommand(
     session: CommandSession,
     input: string | undefined,
     game: GuessWordGame,
+    hints: Pick<GuessWordHintScheduler, "intervalMinutes" | "refresh">,
     logger?: Logger
 ): Promise<void> {
     if (!isGroupMessageEvent(session)) {
@@ -174,6 +204,10 @@ async function handleGuessWordCommand(
         if (handled) {
             return;
         }
+    }
+    if (action === "提示") {
+        await handleHintToggle(session, game, hints);
+        return;
     }
 
     switch (action) {
@@ -303,13 +337,19 @@ async function handleGuessCommand(
 export function registerGuessWordCommands(
     dependencies: GuessWordCommandDependencies
 ): void {
-    const { cmd, game, logger } = dependencies;
+    const { cmd, game, hints, logger } = dependencies;
 
     cmd.command("猜词")
         .describe("查看猜词帮助、开关/选库/查询")
         .arg("input", param.greedy().optional())
         .execute(async (session, { input }) => {
-            await handleGuessWordCommand(session, input, game, logger);
+            await handleGuessWordCommand(
+                session,
+                input,
+                game,
+                hints,
+                logger
+            );
         });
 
     cmd.command("提交猜词")

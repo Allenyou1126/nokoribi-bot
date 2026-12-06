@@ -5,6 +5,9 @@ import type { Sendable } from "qq-official-bot";
 import type { CommandSession } from "@/libs/command";
 
 import { helpMarkdown, helpPlain } from "./help";
+import type { HintCandidate } from "./hint-selection";
+import { formatTopK } from "./topk";
+import type { GuessWordTopKEntry } from "./topk";
 
 import type {
     GuessWordBankListItem,
@@ -27,6 +30,26 @@ export const NO_JOINED_BANKS =
 export const SLASH_ONLY = "请用 /猜词 … 执行这个操作。";
 export const EMPTY_LEADERBOARD = "今天还没人猜中。";
 export const EMPTY_TOTAL_LEADERBOARD = "还没有人猜中过。";
+
+export function hintToggleMessage(
+    enabled: boolean,
+    minutes: number
+): string {
+    return enabled
+        ? `定时提示已开启：TopK 满后每 ${minutes} 分钟提示一次。`
+        : "定时提示已关闭。";
+}
+
+// oxlint-disable-next-line max-params -- 提示词、条目、K 与是否附带列表
+export function hintMessage(
+    hint: HintCandidate,
+    entries: readonly GuessWordTopKEntry[],
+    k: number,
+    includeTopK: boolean
+): string {
+    const line = `⏰ 本轮提示：「${hint.word}」（相似度 ${hint.score.toFixed(1)} 分）`;
+    return includeTopK ? `${line}\n\n${formatTopK(entries, k)}` : line;
+}
 
 const PARTICIPATION_HINT =
     "参与方式：直接发词，或 @机器人 /提交猜词 候选词；普通聊天越接近，提示分越高。";

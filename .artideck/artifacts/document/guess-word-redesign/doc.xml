@@ -146,6 +146,17 @@
     </tr>
     <tr>
       <td>
+        <p><code>/猜词 提示</code></p>
+      </td>
+      <td>
+        <p>群主/管理员</p>
+      </td>
+      <td>
+        <p>开关 TopK 满后的定时提示；间隔由 <code>hintIntervalMinutes</code> 决定。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
         <p><code>/猜词 开启</code></p>
       </td>
       <td>
@@ -229,7 +240,7 @@
   <p id="cCNVXPEd">开启、加库、移库、胜利、跳过以及没有当前轮时的懒启动，都是新轮公告，必须包含参与方式提示。所有由群消息触发的回复（线索、猜错、胜利、跳过、查询、榜单）在发送时都用事件的 <code>message_id</code> 与 <code>msg_idx</code> 生成 QQ 引用回复；没有 <code>msg_idx</code> 的旧事件退化为普通回复。机器人主动发起的公告如果来自某条触发消息，也引用该消息。</p>
   <h3 id="topk-config">TopK 与插件配置</h3>
   <p id="mO2-lEBh">每轮维护最多 K 条相近消息（默认 10），入榜最低分默认 20；同一消息按 NFKC、空白折叠和大小写归一后去重，只保留一条。低于 <code>hintScore</code> 但入榜的消息用 🧊 提示“分数 + 新 TopK”；未入榜且低于 <code>hintScore</code> 的消息静默。TopK 仅在内存中按当前轮维护，换轮/跳过/换库/关闭清空；重启后当前轮恢复但 TopK 清空。</p>
-  <p id="jI_Ez32E">配置位于 <code>nokoribi.config.json</code> 的 <code>plugins.guess-word</code>：<code>topK</code>（1–50，默认 10）、<code>maxWordsPerBank</code>（默认 5000，0 不限）、<code>minTopScore</code>（默认 20）、<code>hintScore</code> / <code>ideaScore</code> / <code>fireScore</code>（默认 50/60/70），并要求 <code>minTopScore ≤ hintScore ≤ ideaScore ≤ fireScore</code>。非法配置拒绝启动插件。</p>
+  <p id="jI_Ez32E">配置位于 <code>nokoribi.config.json</code> 的 <code>plugins.guess-word</code>：<code>topK</code>（1–50，默认 10）、<code>maxWordsPerBank</code>（默认 5000，0 不限）、<code>hintIntervalMinutes</code>（1–1440，默认 10）、<code>minTopScore</code>（默认 20）、<code>hintScore</code> / <code>ideaScore</code> / <code>fireScore</code>（默认 50/60/70），并要求 <code>minTopScore ≤ hintScore ≤ ideaScore ≤ fireScore</code>。非法配置拒绝启动插件。</p>
   <h3 id="3821UftY">固定文案</h3>
   <ul id="Slr9BiMy">
     <li>提示：<code>{emoji}{score.toFixed(1)}分{emoji}（答案是{length}个字）</code>，emoji 按分数档：👀 / 💡 / 🔥。</li>
@@ -246,7 +257,7 @@
     <li>词库不存在：<code>没有找到词库「{名称}」。发 /猜词 词库 查看可用词库。</code></li>
     <li>空词库：<code>词库「{名称}」是空的，不能开启。</code></li>
     <li>集合为空时开启：<code>本群还没有加入词库。用 /猜词 开启 词库名 先加入一个。</code></li>
-    <li>用法：<code>用法：/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 词库 · /猜词 topk · /猜词 日榜 · /猜词 总榜</code></li>
+    <li>用法：<code>/猜词 开启 词库名 · /猜词 关闭 [词库名] · /猜词 跳过 · /猜词 提示 · /猜词 词库 · /猜词 topk · /猜词 日榜 · /猜词 总榜</code></li>
     <li>分数：<code>你今天 {today} 分，累计 {total} 分。</code></li>
     <li>日榜空：<code>今天还没人猜中。</code>；总榜空：<code>还没有人猜中过。</code></li>
     <li>字数：<code>本轮词语有 {N} 个字。</code>；未开启/无当前轮：<code>本群现在没有正在进行的猜词。</code></li>
@@ -254,7 +265,7 @@
     <li>猜空参数：<code>用法：@机器人 /提交猜词 你猜的词</code>。</li>
   </ul>
   <h2 id="GRTqJ1iv">数据模型</h2>
-  <p id="BSgsur-7">新增 schema <code>guess-word</code>，迁移 <code>001_create_guess_word_tables</code>、<code>002_create_bank_vectors</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
+  <p id="BSgsur-7">新增 schema <code>guess-word</code>，迁移 <code>001_create_guess_word_tables</code>、<code>002_create_bank_vectors</code>、<code>003_add_hints_enabled</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
   <codeblock id="FRBeyM0X" lang="sql">
 -- 词库
 guess_word_banks(
@@ -287,6 +298,7 @@ guess_word_bank_vectors(
 guess_word_groups(
   group_id text primary key,      -- QQ group openid
   enabled integer not null default 0,
+  hints_enabled integer not null default 1, -- 定时提示开关
   created_at text not null,
   updated_at text not null
 )
@@ -411,7 +423,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <h3 id="QOCACGY2">服务端文件</h3>
   <ul id="a9AFPKjb">
     <li><code>apps/server/src/plugins/guess-word/index.ts</code>：注册 schema、创建 store/scorer/game、注册命令与 API、挂 <code>message.group</code> 监听、启动模型初始化。</li>
-    <li><code>types.ts</code>、<code>store.ts</code>（迁移/CRUD/事务）、<code>scorer.ts</code>、<code>bank-vectorizer.ts</code>、<code>game.ts</code>、<code>commands.ts</code>、<code>listener.ts</code>、<code>messages.ts</code>、<code>api.ts</code>、<code>roles.ts</code>、<code>errors.ts</code>。</li>
+    <li><code>types.ts</code>、<code>store.ts</code>（迁移/CRUD/事务）、<code>scorer.ts</code>、<code>bank-vectorizer.ts</code>、<code>hint-selection.ts</code>、<code>hint-scheduler.ts</code>、<code>game.ts</code>、<code>commands.ts</code>、<code>listener.ts</code>、<code>messages.ts</code>、<code>api.ts</code>、<code>roles.ts</code>、<code>errors.ts</code>。</li>
     <li>依赖注入沿用 <code>PluginContext</code> 的 <code>api</code>/<code>bot</code>/<code>cmd</code>/<code>db</code>/<code>logger</code>。</li>
   </ul>
   <h3 id="slVSYJTl">消息处理顺序</h3>
@@ -422,6 +434,15 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
     <li>普通消息：trim 后等于当前词则立即结算猜中；否则交给评分器，完成后按 round id 校验再回线索。</li>
     <li>群未开启：普通消息不评分；查询仍可用（分数/日榜/总榜查历史；字数/猜提示未开启）。</li>
   </ol>
+  <h3 id="hint-timer">定时提示</h3>
+  <ul id="veJR0Zam">
+    <li>默认开启；群主/管理员用 <code>/猜词 提示</code> 开关。TopK 满配置的 K（默认 10，不写死 Top10）后，从满榜时刻起每 <code>hintIntervalMinutes</code> 分钟一次。</li>
+    <li>每轮开始时用当前群所有已加入词库的并集向量预计算候选相似度并按分数排序缓存；定时触发只读缓存，不重复点积或跑模型。TopK 已猜过的词、隐藏词、本轮已提示词都排除。</li>
+    <li>目标分 <code>max(50, 当前 Top1 + 2)</code>。优先取达到目标分的最低分；没有时向下取低于目标分的最高分。</li>
+    <li>提示词分数能按现有 <code>insertTopK</code> 规则进入 TopK 时，回写本轮实际 TopK，并把更新后的 TopK 与“提示词 + 分数”一起发出；不能进入时只发提示词和分数。</li>
+    <li>Top1 更新（用户消息或提示词回写）时计时器清零；关闭提示、换轮、跳过、加移库取消计时。计时器与 TopK 不持久化，重启后重新满 K 才恢复。</li>
+    <li>提示消息不引用用户消息；列表标题和规则统一使用 TopK。</li>
+  </ul>
   <h3 id="0QmIVgG2">结算与并发</h3>
   <ul id="Ku6j6hyK">
     <li>猜中判定不依赖模型；每群一个 Promise 链串行执行所有会改变群/轮次状态的操作——猜中结算、<code>/猜词</code> 开启/关闭、加入/移出词库。命令 handler 和 listener 都通过同一个 per-group mutation 入口；<code>message_id</code> 去重先于结算。</li>

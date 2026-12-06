@@ -35,6 +35,7 @@ import type {
 const SCHEMA_NAME = "guess-word";
 const MIGRATION_NAME = "001_create_guess_word_tables";
 const VECTOR_MIGRATION_NAME = "002_create_bank_vectors";
+const HINTS_MIGRATION_NAME = "003_add_hints_enabled";
 const BANKS_TABLE = "guess_word_banks";
 const BANK_WORDS_TABLE = "guess_word_bank_words";
 const VECTORS_TABLE = "guess_word_bank_vectors";
@@ -355,6 +356,17 @@ async function createVectorTable(db: Kysely<DatabaseSchema>): Promise<void> {
         .execute();
 }
 
+async function addHintsEnabledColumn(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    await db.schema
+        .alterTable(GROUPS_TABLE)
+        .addColumn("hints_enabled", "integer", (column) =>
+            column.notNull().defaultTo(1)
+        )
+        .execute();
+}
+
 /** 注册 guess-word 的 schema 与迁移。 */
 export function registerGuessWordSchema(schemas: SchemaRegistry): void {
     schemas.register({
@@ -368,6 +380,11 @@ export function registerGuessWordSchema(schemas: SchemaRegistry): void {
             [VECTOR_MIGRATION_NAME]: {
                 async up(db) {
                     await createVectorTable(db);
+                },
+            },
+            [HINTS_MIGRATION_NAME]: {
+                async up(db) {
+                    await addHintsEnabledColumn(db);
                 },
             },
         },
@@ -706,6 +723,7 @@ export class GuessWordStore {
             .values({
                 group_id: id,
                 enabled: 0,
+                hints_enabled: 1,
                 created_at: now,
                 updated_at: now,
             })
@@ -726,6 +744,56 @@ export class GuessWordStore {
             .set({ enabled: enabled ? 1 : 0, updated_at: nowIso() })
             .where("group_id", "=", groupId)
             .execute();
+    }
+
+    async setGroupHintsEnabled(
+        groupId: string,
+        enabled: boolean
+    ): Promise<void> {
+        await this.ensureGroup(groupId);
+        await this.#db
+            .updateTable(GROUPS_TABLE)
+            .set({
+                hints_enabled: enabled ? 1 : 0,
+                updated_at: nowIso(),
+            })
+            .where("group_id", "=", groupId)
+            .execute();
+    }
+
+    async listGroupWordVectors(
+        groupId: string,
+        modelKey: string
+    ): Promise<Map<string, Float32Array>> {
+        const rows = await this.#db
+            .selectFrom("guess_word_group_banks as group_banks")
+            .innerJoin(
+                "guess_word_bank_words as bank_words",
+                "bank_words.bank_id",
+                "group_banks.bank_id"
+            )
+            .innerJoin(
+                "guess_word_bank_vectors as vectors",
+                (join) =>
+                    join
+                        .onRef(
+                            "vectors.bank_id",
+                            "=",
+                            "bank_words.bank_id"
+                        )
+                        .onRef("vectors.word", "=", "bank_words.word")
+            )
+            .select(["bank_words.word", "vectors.vector"])
+            .where("group_banks.group_id", "=", groupId)
+            .where("vectors.model_key", "=", modelKey)
+            .execute();
+        const vectors = new Map<string, Float32Array>();
+        for (const row of rows) {
+            if (!vectors.has(row.word)) {
+                vectors.set(row.word, bytesToVector(row.vector));
+            }
+        }
+        return vectors;
     }
 
     async getGroupBankIds(groupId: string): Promise<string[]> {

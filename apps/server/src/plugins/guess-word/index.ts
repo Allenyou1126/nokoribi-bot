@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- 插件装配集中依赖各模块 */
 import { getConfig } from "@/libs/config";
 import { definePlugin } from "@/libs/plugin";
 
@@ -6,6 +7,7 @@ import { GuessWordBankVectorizer } from "./bank-vectorizer";
 import { registerGuessWordCommands } from "./commands";
 import { parseGuessWordConfig } from "./config";
 import { GuessWordGame } from "./game";
+import { GuessWordHintScheduler } from "./hint-scheduler";
 import { attachGuessWordListener } from "./listener";
 import { GuessWordScorer } from "./scorer";
 import { GuessWordStore, registerGuessWordSchema } from "./store";
@@ -26,15 +28,34 @@ export default definePlugin({
             scorer,
             logger,
         });
+        const hintRef: {
+            current?: GuessWordHintScheduler;
+        } = {};
         const game = new GuessWordGame({
             store,
             scorer,
             logger,
             thresholds: settings,
             topK: settings.topK,
+            onTopKFull: (groupId, roundId) => {
+                hintRef.current?.onTopKFull(groupId, roundId);
+            },
+            onTop1Updated: (groupId, roundId) => {
+                hintRef.current?.onTop1Updated(groupId, roundId);
+            },
+            onRoundDiscarded: (groupId, roundId) => {
+                hintRef.current?.onRoundDiscarded(groupId, roundId);
+            },
         });
+        const hints = new GuessWordHintScheduler({
+            bot,
+            game,
+            logger,
+            intervalMinutes: settings.hintIntervalMinutes,
+        });
+        hintRef.current = hints;
 
-        registerGuessWordCommands({ cmd, game, logger });
+        registerGuessWordCommands({ cmd, game, hints, logger });
         attachGuessWordListener({ bot, cmd, game, logger });
         registerGuessWordApi(api, {
             store,

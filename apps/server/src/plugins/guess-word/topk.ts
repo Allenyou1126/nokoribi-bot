@@ -15,7 +15,7 @@ function normalizedText(text: string): string {
     return text.normalize("NFKC").replaceAll(/\s+/gu, " ").trim();
 }
 
-function candidateKey(text: string): string {
+export function candidateKey(text: string): string {
     return normalizedText(text).toLocaleLowerCase();
 }
 
@@ -26,6 +26,14 @@ function displayText(text: string): string {
         return cleaned;
     }
     return `${chars.slice(0, DISPLAY_LENGTH).join("")}…`;
+}
+
+export function topKContainsText(
+    entries: readonly GuessWordTopKEntry[],
+    text: string
+): boolean {
+    const key = candidateKey(text);
+    return entries.some((entry) => candidateKey(entry.text) === key);
 }
 
 export type InsertTopKInput = {

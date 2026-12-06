@@ -31,6 +31,11 @@ const HELP_GROUPS: readonly HelpGroup[] = [
                 command: "/猜词 跳过",
                 description: "跳过本轮、公布答案、不积分。",
             },
+            {
+                command: "/猜词 提示",
+                description:
+                    "开关 TopK 满后的定时提示，间隔由插件配置决定。",
+            },
         ],
     },
     {

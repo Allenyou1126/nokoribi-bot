@@ -10,12 +10,14 @@ import { GUESS_WORD_LIMITS } from "./types";
 export type GuessWordSettings = GuessWordThresholds & {
     readonly topK: number;
     readonly maxWordsPerBank: number;
+    readonly hintIntervalMinutes: number;
 };
 
 export const DEFAULT_GUESS_WORD_CONFIG: GuessWordSettings = {
     ...DEFAULT_GUESS_WORD_THRESHOLDS,
     topK: DEFAULT_TOP_K,
     maxWordsPerBank: GUESS_WORD_LIMITS.maxWordsPerBank,
+    hintIntervalMinutes: 10,
 };
 
 const score = z.coerce.number().int().min(0).max(100);
@@ -31,6 +33,14 @@ export const GuessWordConfigSchema = z
                 "Maximum words per bank; 0 means unlimited."
             )
             .default(GUESS_WORD_LIMITS.maxWordsPerBank),
+        /** TopK 满后定时提示的间隔分钟数。 */
+        hintIntervalMinutes: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(1440)
+            .describe("Minutes between timed hints once TopK is full.")
+            .default(10),
         /** 每轮保留的相近词条数。 */
         topK: z.coerce
             .number()
