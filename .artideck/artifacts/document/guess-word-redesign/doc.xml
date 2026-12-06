@@ -340,7 +340,7 @@ guess_word_members(
     <li><code>guess_word_groups</code> 行在第一次管理命令时创建；只查询的玩家不建行。</li>
     <li>词库被任何群加入（即使游戏关闭）时不能删除或清空；API 返回 409/400，群侧先移出。</li>
     <li>编辑词库词表允许；当前轮不变，下一轮使用新词表。更新时只删除被移除词的词向量，未变化词继续复用。</li>
-    <li>词向量由 <code>bank-vectorizer</code> 在后台补齐：启动回填、创建/更新/导入后入队、按 bank 串行；bank <code>updated_at</code> 在计算期间变化则丢弃结果并重跑。向量写入失败只记日志，下次启动或变更重试。</li>
+    <li>词向量由 <code>bank-vectorizer</code> 在后台补齐：启动回填、创建/更新/导入后入队、按 bank 串行；bank <code>updated_at</code> 或词表在计算期间变化则丢弃结果并重跑。向量写入失败只记日志，下次启动或变更重试。</li>
     <li>榜单名字来自 <code>guess_word_members</code>；缺失时回退到得分行的 <code>user_name</code>。</li>
   </ul>
   <h2 id="BL1jZR3g">词库后台</h2>

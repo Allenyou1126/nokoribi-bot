@@ -141,7 +141,11 @@ export class GuessWordBankVectorizer {
             }
 
             const latest = await this.#store.getBank(bankId);
-            if (latest.updatedAt !== bank.updatedAt) {
+            const latestWords = new Set(latest.words);
+            const wordsChanged =
+                latest.words.length !== bank.words.length ||
+                bank.words.some((word) => !latestWords.has(word));
+            if (latest.updatedAt !== bank.updatedAt || wordsChanged) {
                 this.enqueue(bankId);
                 return;
             }

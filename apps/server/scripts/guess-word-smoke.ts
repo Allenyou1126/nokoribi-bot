@@ -110,7 +110,10 @@ async function testBankVectors(store: GuessWordStore): Promise<void> {
     assert.equal(afterUpdate.has("苹果"), false);
 }
 
-async function testBankVectorizer(store: GuessWordStore): Promise<void> {
+async function testBankVectorizer(
+    db: Kysely<DatabaseSchema>,
+    store: GuessWordStore
+): Promise<void> {
     const calls: string[] = [];
     const scorer = {
         embedWords(words: readonly string[]): Promise<Float32Array[]> {
@@ -184,6 +187,11 @@ async function testBankVectorizer(store: GuessWordStore): Promise<void> {
     staleVectorizer.enqueue(staleBank.id);
     await started.promise;
     await store.updateBank(staleBank.id, { words: ["新词"] });
+    await db
+        .updateTable("guess_word_banks")
+        .set({ updated_at: staleBank.updatedAt })
+        .where("id", "=", staleBank.id)
+        .execute();
     gate.resolve();
     await staleVectorizer.whenIdle();
     const staleVectors = await store.listBankWordVectors(
@@ -988,7 +996,7 @@ async function main(): Promise<void> {
     await testTopK(store);
     await testBankLimits(db);
     await testBankVectors(store);
-    await testBankVectorizer(store);
+    await testBankVectorizer(db, store);
 
     const commandRegistry = await testCommands(store);
     await testListener(store, commandRegistry);
