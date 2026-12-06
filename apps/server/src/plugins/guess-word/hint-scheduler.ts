@@ -1,4 +1,4 @@
-/* oxlint-disable max-statements, max-lines -- 调度器集中处理 generation、等待发言、校验、发送与重排 */
+/* oxlint-disable max-statements, max-lines -- 调度器集中处理 generation、等待猜测次数、校验、发送与重排 */
 import type { Logger } from "log4js";
 
 import type { Bot } from "qq-official-bot";
@@ -49,6 +49,7 @@ export type GuessWordHintSchedulerOptions = {
     readonly game: HintSchedulerGame;
     readonly logger?: Logger;
     readonly intervalMinutes: number;
+    readonly attemptsRequired: number;
     readonly setTimeoutFn?: (
         callback: () => void,
         delay: number
@@ -62,6 +63,11 @@ type TimerEntry = {
     readonly generation: number;
 };
 
+type WaitingEntry = {
+    readonly roundId: string;
+    readonly attempts: number;
+};
+
 /**
  * TopK 满后的定时提示调度器。
  *
@@ -72,6 +78,7 @@ export class GuessWordHintScheduler {
     readonly #game: HintSchedulerGame;
     readonly #logger: Logger | undefined;
     readonly #intervalMs: number;
+    readonly #attemptsRequired: number;
     readonly #setTimeoutFn: (
         callback: () => void,
         delay: number
@@ -80,13 +87,14 @@ export class GuessWordHintScheduler {
     readonly #timers = new Map<string, TimerEntry>();
     readonly #generations = new Map<string, number>();
     readonly #hinted = new Map<string, Set<string>>();
-    readonly #waiting = new Map<string, string>();
+    readonly #waiting = new Map<string, WaitingEntry>();
 
     constructor(options: GuessWordHintSchedulerOptions) {
         this.#bot = options.bot;
         this.#game = options.game;
         this.#logger = options.logger;
         this.#intervalMs = options.intervalMinutes * 60_000;
+        this.#attemptsRequired = Math.max(1, options.attemptsRequired);
         this.#setTimeoutFn =
             options.setTimeoutFn ??
             ((callback, delay) => setTimeout(callback, delay));
@@ -107,7 +115,13 @@ export class GuessWordHintScheduler {
     }
 
     onTop1Updated(groupId: string, roundId: string): void {
-        this.#waiting.delete(groupId);
+        const waiting = this.#waiting.get(groupId);
+        if (waiting !== undefined) {
+            if (waiting.roundId === roundId) {
+                return;
+            }
+            this.#waiting.delete(groupId);
+        }
         this.#invalidate(groupId);
         void this.#scheduleIfActive(groupId, roundId);
     }
@@ -118,14 +132,22 @@ export class GuessWordHintScheduler {
         void this.#scheduleIfActive(groupId);
     }
 
-    /** 提示发出后收到群消息；只有处于等待状态时才启动下一个间隔。 */
-    onGroupActivity(groupId: string): void {
-        const roundId = this.#waiting.get(groupId);
-        if (roundId === undefined) {
+    /** 提示发出后收到一次猜测尝试；达到 N 次后才启动计时。 */
+    onGuessAttempt(groupId: string): void {
+        const waiting = this.#waiting.get(groupId);
+        if (waiting === undefined) {
+            return;
+        }
+        const attempts = waiting.attempts + 1;
+        if (attempts < this.#attemptsRequired) {
+            this.#waiting.set(groupId, {
+                roundId: waiting.roundId,
+                attempts,
+            });
             return;
         }
         this.#waiting.delete(groupId);
-        void this.#scheduleIfActive(groupId, roundId);
+        void this.#scheduleIfActive(groupId, waiting.roundId);
     }
 
     onRoundDiscarded(groupId: string, roundId: string): void {
@@ -296,6 +318,6 @@ export class GuessWordHintScheduler {
             void this.#scheduleIfActive(groupId, roundId);
             return;
         }
-        this.#waiting.set(groupId, roundId);
+        this.#waiting.set(groupId, { roundId, attempts: 0 });
     }
 }

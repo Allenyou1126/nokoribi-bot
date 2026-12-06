@@ -11,6 +11,7 @@ export type GuessWordSettings = GuessWordThresholds & {
     readonly topK: number;
     readonly maxWordsPerBank: number;
     readonly hintIntervalMinutes: number;
+    readonly hintGuessAttempts: number;
 };
 
 export const DEFAULT_GUESS_WORD_CONFIG: GuessWordSettings = {
@@ -18,6 +19,7 @@ export const DEFAULT_GUESS_WORD_CONFIG: GuessWordSettings = {
     topK: DEFAULT_TOP_K,
     maxWordsPerBank: GUESS_WORD_LIMITS.maxWordsPerBank,
     hintIntervalMinutes: 10,
+    hintGuessAttempts: 5,
 };
 
 const score = z.coerce.number().int().min(0).max(100);
@@ -41,6 +43,14 @@ export const GuessWordConfigSchema = z
             .max(1440)
             .describe("Minutes between timed hints once TopK is full.")
             .default(10),
+        /** 提示发出后至少需要多少次猜测尝试才开始计时。 */
+        hintGuessAttempts: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .describe("Guess attempts required after a hint before restarting the timer.")
+            .default(5),
         /** 每轮保留的相近词条数。 */
         topK: z.coerce
             .number()

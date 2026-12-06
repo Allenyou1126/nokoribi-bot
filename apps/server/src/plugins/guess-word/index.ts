@@ -52,6 +52,7 @@ export default definePlugin({
             game,
             logger,
             intervalMinutes: settings.hintIntervalMinutes,
+            attemptsRequired: settings.hintGuessAttempts,
         });
         hintRef.current = hints;
 

@@ -16,7 +16,7 @@ export type GuessWordListenerOptions = {
     readonly cmd: CommandRegistry;
     readonly game: GuessWordGame;
     readonly hints: {
-        readonly onGroupActivity: (groupId: string) => void;
+        readonly onGuessAttempt: (groupId: string) => void;
     };
     readonly logger?: Logger;
 };
@@ -82,6 +82,7 @@ export function attachGuessWordListener(
         if (openId === undefined) {
             return;
         }
+        hints.onGuessAttempt(event.group_id);
         const result = await game.guess(
             event.group_id,
             openId,
@@ -143,6 +144,7 @@ export function attachGuessWordListener(
             );
             return;
         }
+        hints.onGuessAttempt(event.group_id);
         if (text === round.word) {
             const result = await game.guess(
                 event.group_id,
@@ -181,7 +183,6 @@ export function attachGuessWordListener(
             if (remember(event.message_id)) {
                 return;
             }
-            hints.onGroupActivity(event.group_id);
 
             if (event.sub_type === "at") {
                 const commandText = text.startsWith("/")

@@ -19,6 +19,7 @@
             "topK": 10,
             "maxWordsPerBank": 5000,
             "hintIntervalMinutes": 10,
+            "hintGuessAttempts": 5,
             "minTopScore": 20,
             "hintScore": 50,
             "ideaScore": 60,

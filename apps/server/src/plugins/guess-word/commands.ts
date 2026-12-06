@@ -18,7 +18,7 @@ export type GuessWordCommandDependencies = {
     readonly game: GuessWordGame;
     readonly hints: Pick<
         GuessWordHintScheduler,
-        "intervalMinutes" | "refresh"
+        "intervalMinutes" | "refresh" | "onGuessAttempt"
     >;
     readonly logger?: Logger;
 };
@@ -282,10 +282,12 @@ async function handleGuessWordCommand(
     }
 }
 
+// oxlint-disable-next-line max-params -- 提交猜词需要会话、参数、game 与提示尝试计数
 async function handleGuessCommand(
     session: CommandSession,
     guess: string | undefined,
-    game: GuessWordGame
+    game: GuessWordGame,
+    hints: Pick<GuessWordHintScheduler, "onGuessAttempt">
 ): Promise<void> {
     if (!isGroupMessageEvent(session)) {
         await messages.replyQuoted(session, messages.NOT_GROUP);
@@ -301,6 +303,7 @@ async function handleGuessCommand(
         await messages.replyQuoted(session, messages.EMPTY_GUESS);
         return;
     }
+    hints.onGuessAttempt(session.group_id);
 
     const result = await game.guess(
         session.group_id,
@@ -356,6 +359,6 @@ export function registerGuessWordCommands(
         .describe("显式提交一个猜词")
         .arg("guess", param.greedy().optional())
         .execute(async (session, { guess }) => {
-            await handleGuessCommand(session, guess, game);
+            await handleGuessCommand(session, guess, game, hints);
         });
 }

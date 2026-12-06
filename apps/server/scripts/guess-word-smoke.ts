@@ -228,9 +228,14 @@ async function testBankVectorizer(
 
 async function testHintsData(store: GuessWordStore): Promise<void> {
     assert.equal(DEFAULT_GUESS_WORD_CONFIG.hintIntervalMinutes, 10);
+    assert.equal(DEFAULT_GUESS_WORD_CONFIG.hintGuessAttempts, 5);
     assert.equal(
         parseGuessWordConfig({ hintIntervalMinutes: 1 }).hintIntervalMinutes,
         1
+    );
+    assert.equal(
+        parseGuessWordConfig({ hintGuessAttempts: 3 }).hintGuessAttempts,
+        3
     );
     assert.throws(
         () => parseGuessWordConfig({ hintIntervalMinutes: 0 }),
@@ -239,6 +244,14 @@ async function testHintsData(store: GuessWordStore): Promise<void> {
     assert.throws(
         () => parseGuessWordConfig({ hintIntervalMinutes: 1441 }),
         /hintIntervalMinutes/u
+    );
+    assert.throws(
+        () => parseGuessWordConfig({ hintGuessAttempts: 0 }),
+        /hintGuessAttempts/u
+    );
+    assert.throws(
+        () => parseGuessWordConfig({ hintGuessAttempts: 101 }),
+        /hintGuessAttempts/u
     );
 
     const first = await store.createBank({
@@ -847,6 +860,7 @@ async function testHintScheduler(): Promise<void> {
             },
         } as never,
         intervalMinutes: 10,
+        attemptsRequired: 3,
         setTimeoutFn: (fn, delay) => {
             const id = nextTimerId;
             nextTimerId += 1;
@@ -883,13 +897,25 @@ async function testHintScheduler(): Promise<void> {
     assert.match(sent[0], /甲/u);
     assert.match(sent[0], /80\.0/u);
     assert.match(sent[0], /本轮相近词 Top2/u);
-    assert.equal(timers.size, 0, "after a hint wait for group activity");
+    assert.equal(timers.size, 0, "after a hint wait for guess attempts");
 
-    scheduler.onGroupActivity(group.group_id);
+    scheduler.onTop1Updated(group.group_id, round.id);
     for (let index = 0; index < 3; index += 1) {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
-    assert.equal(timers.size, 1, "group activity starts the next timer");
+    assert.equal(timers.size, 0, "Top1 update must not bypass attempt gate");
+
+    scheduler.onGuessAttempt(group.group_id);
+    scheduler.onGuessAttempt(group.group_id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 0, "less than N attempts do not start timer");
+    scheduler.onGuessAttempt(group.group_id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 1, "Nth guess attempt starts timer");
 
     scheduler.onTop1Updated(group.group_id, round.id);
     for (let index = 0; index < 3; index += 1) {
@@ -904,11 +930,11 @@ async function testHintScheduler(): Promise<void> {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
     assert.equal(timers.size, 0);
-    scheduler.onGroupActivity(group.group_id);
+    scheduler.onGuessAttempt(group.group_id);
     for (let index = 0; index < 3; index += 1) {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
-    assert.equal(timers.size, 0, "activity must not start while hints are off");
+    assert.equal(timers.size, 0, "attempts must not start while hints are off");
 
     group.hints_enabled = 1;
     hint = null;
@@ -930,8 +956,10 @@ async function testHintScheduler(): Promise<void> {
     assert.equal(sent.length, 2);
     assert.match(sent[1], /30\.0/u);
     assert.doesNotMatch(sent[1], /本轮相近词/u);
-    assert.equal(timers.size, 0, "no-list hint also waits for group activity");
-    scheduler.onGroupActivity(group.group_id);
+    assert.equal(timers.size, 0, "no-list hint also waits for guess attempts");
+    scheduler.onGuessAttempt(group.group_id);
+    scheduler.onGuessAttempt(group.group_id);
+    scheduler.onGuessAttempt(group.group_id);
     for (let index = 0; index < 3; index += 1) {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
@@ -1223,6 +1251,7 @@ async function testTopK(store: GuessWordStore): Promise<void> {
             fireScore: 40,
             maxWordsPerBank: 5000,
             hintIntervalMinutes: 10,
+            hintGuessAttempts: 5,
         }
     );
     assert.equal(parseGuessWordConfig({ maxWordsPerBank: 0 }).maxWordsPerBank, 0);
@@ -1347,6 +1376,7 @@ async function testCommands(
         randomInt: () => 0,
     });
     const hintRefreshes: string[] = [];
+    const hintAttempts: string[] = [];
     registerGuessWordCommands({
         cmd,
         game,
@@ -1354,6 +1384,9 @@ async function testCommands(
             intervalMinutes: 10,
             refresh: (groupId) => {
                 hintRefreshes.push(groupId);
+            },
+            onGuessAttempt: (groupId) => {
+                hintAttempts.push(groupId);
             },
         },
     });
@@ -1451,6 +1484,7 @@ async function testCommands(
     assert.match(replyText(member.replies.at(-1)), /本轮词语有/u);
 
     await cmd.dispatch(`提交猜词 ${round.word}`, member.session);
+    assert.ok(hintAttempts.includes(COMMAND_GROUP_ID));
     assert.match(replyText(member.replies.at(-1)), /猜对了/u);
     assert.match(replyText(member.replies.at(-1)), /参与方式/u);
 
@@ -1594,7 +1628,7 @@ async function testListener(
         cmd,
         game,
         hints: {
-            onGroupActivity: (groupId) => {
+            onGuessAttempt: (groupId) => {
                 activities.push(groupId);
             },
         },
