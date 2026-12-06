@@ -195,9 +195,12 @@ const validateImport = validator("json", (value, c) => {
 /** 注册 `/api/guess-word/banks` 的管理 API。 */
 export function registerGuessWordApi(
     api: Hono,
-    dependencies: { readonly store: GuessWordStore }
+    dependencies: {
+        readonly store: GuessWordStore;
+        readonly onBankChanged?: (bankId: string) => void;
+    }
 ): void {
-    const { store } = dependencies;
+    const { store, onBankChanged } = dependencies;
 
     api.use(`${BASE_PATH}/*`, tokenAuth(), requireRole(GUESS_WORD_ROLE));
 
@@ -217,6 +220,7 @@ export function registerGuessWordApi(
         const input = c.req.valid("json");
         try {
             const bank = await store.createBank(input);
+            onBankChanged?.(bank.id);
             return c.json(bank, 201);
         } catch (error) {
             return respondError(c, error, 400);
@@ -226,7 +230,9 @@ export function registerGuessWordApi(
     api.put(`${BASE_PATH}/:id`, validateUpdate, async (c) => {
         const input = c.req.valid("json");
         try {
-            return c.json(await store.updateBank(c.req.param("id"), input));
+            const bank = await store.updateBank(c.req.param("id"), input);
+            onBankChanged?.(bank.id);
+            return c.json(bank);
         } catch (error) {
             return respondError(c, error, 400);
         }
@@ -245,7 +251,11 @@ export function registerGuessWordApi(
         const input = c.req.valid("json");
         try {
             const groups = parseImportGroups(input);
-            return c.json({ banks: await importBanks(store, groups) });
+            const banks = await importBanks(store, groups);
+            for (const bank of banks) {
+                onBankChanged?.(bank.id);
+            }
+            return c.json({ banks });
         } catch (error) {
             return respondError(c, error, 400);
         }

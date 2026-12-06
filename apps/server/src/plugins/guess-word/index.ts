@@ -2,6 +2,7 @@ import { getConfig } from "@/libs/config";
 import { definePlugin } from "@/libs/plugin";
 
 import { registerGuessWordApi } from "./api";
+import { GuessWordBankVectorizer } from "./bank-vectorizer";
 import { registerGuessWordCommands } from "./commands";
 import { parseGuessWordConfig } from "./config";
 import { GuessWordGame } from "./game";
@@ -20,6 +21,11 @@ export default definePlugin({
             maxWordsPerBank: settings.maxWordsPerBank,
         });
         const scorer = new GuessWordScorer({ logger });
+        const vectorizer = new GuessWordBankVectorizer({
+            store,
+            scorer,
+            logger,
+        });
         const game = new GuessWordGame({
             store,
             scorer,
@@ -30,11 +36,15 @@ export default definePlugin({
 
         registerGuessWordCommands({ cmd, game, logger });
         attachGuessWordListener({ bot, cmd, game, logger });
-        registerGuessWordApi(api, { store });
+        registerGuessWordApi(api, {
+            store,
+            onBankChanged: (bankId) => vectorizer.enqueue(bankId),
+        });
 
         void scorer.initialize().catch(() => {
             // 失败已在 scorer 内记录；线索降级，不阻塞其他插件。
         });
+        void vectorizer.initialize();
         logger.info("Guess word commands and listener attached.");
     },
 });

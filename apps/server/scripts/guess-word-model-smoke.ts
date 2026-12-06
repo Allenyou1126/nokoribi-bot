@@ -54,6 +54,21 @@ async function main(): Promise<void> {
     await scorer.initialize();
     await scorer.ensureReady();
 
+    const batchVectors = await scorer.embedWords(["苹果", "香蕉"]);
+    assert.equal(batchVectors.length, 2);
+    for (const vector of batchVectors) {
+        assert.ok(vector instanceof Float32Array);
+        assert.equal(vector.length, 512);
+        let length = 0;
+        for (const value of vector) {
+            length += value * value;
+        }
+        assert.ok(
+            Math.abs(Math.sqrt(length) - 1) < 1e-4,
+            "embedWords must return normalized vectors"
+        );
+    }
+
     const rounds = new Map<string, Awaited<ReturnType<typeof scorer.newRound>>>();
     for (const sample of SAMPLES) {
         let round = rounds.get(sample.word);

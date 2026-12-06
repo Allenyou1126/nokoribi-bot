@@ -19,6 +19,7 @@ import type {
     GuessWordBankRow,
     GuessWordBankSummary,
     GuessWordBankUpdate,
+    GuessWordBankVectorRow,
     GuessWordBankWordRow,
     GuessWordGroupBankRow,
     GuessWordGroupRow,
@@ -33,20 +34,24 @@ import type {
 
 const SCHEMA_NAME = "guess-word";
 const MIGRATION_NAME = "001_create_guess_word_tables";
+const VECTOR_MIGRATION_NAME = "002_create_bank_vectors";
 const BANKS_TABLE = "guess_word_banks";
 const BANK_WORDS_TABLE = "guess_word_bank_words";
+const VECTORS_TABLE = "guess_word_bank_vectors";
 const GROUPS_TABLE = "guess_word_groups";
 const GROUP_BANKS_TABLE = "guess_word_group_banks";
 const ROUNDS_TABLE = "guess_word_rounds";
 const SCORES_TABLE = "guess_word_scores";
 const MEMBERS_TABLE = "guess_word_members";
 const WORD_INSERT_CHUNK = 200;
+const VECTOR_INSERT_CHUNK = 100;
 
 declare module "@/libs/database" {
     // oxlint-disable-next-line typescript/consistent-type-definitions -- 声明合并必须使用 interface
     interface DatabaseSchema {
         guess_word_banks: GuessWordBankRow;
         guess_word_bank_words: GuessWordBankWordRow;
+        guess_word_bank_vectors: GuessWordBankVectorRow;
         guess_word_groups: GuessWordGroupRow;
         guess_word_group_banks: GuessWordGroupBankRow;
         guess_word_rounds: GuessWordRoundRow;
@@ -121,6 +126,27 @@ type InsertWordsInput = {
     readonly words: readonly string[];
     readonly createdAt: string;
 };
+
+function vectorToBytes(vector: Float32Array): Uint8Array {
+    return new Uint8Array(
+        vector.buffer.slice(
+            vector.byteOffset,
+            vector.byteOffset + vector.byteLength
+        )
+    );
+}
+
+function bytesToVector(bytes: Uint8Array): Float32Array {
+    const copy = new Uint8Array(bytes);
+    if (copy.byteLength % 4 !== 0) {
+        throw new Error("Stored guess-word vector has an invalid byte length.");
+    }
+    return new Float32Array(
+        copy.buffer,
+        copy.byteOffset,
+        copy.byteLength / 4
+    );
+}
 
 async function insertWords(input: InsertWordsInput): Promise<void> {
     const { db, bankId, words, createdAt } = input;
@@ -298,6 +324,37 @@ async function createTables(db: Kysely<DatabaseSchema>): Promise<void> {
         .execute();
 }
 
+async function createVectorTable(db: Kysely<DatabaseSchema>): Promise<void> {
+    await db.schema
+        .createTable(VECTORS_TABLE)
+        .ifNotExists()
+        .addColumn("bank_id", "text", (column) => column.notNull())
+        .addColumn("word", "text", (column) => column.notNull())
+        .addColumn("model_key", "text", (column) => column.notNull())
+        .addColumn("vector", "blob", (column) => column.notNull())
+        .addColumn("created_at", "text", (column) => column.notNull())
+        .addPrimaryKeyConstraint("guess_word_bank_vectors_pkey", [
+            "bank_id",
+            "word",
+            "model_key",
+        ])
+        .addForeignKeyConstraint(
+            "guess_word_bank_vectors_bank_word_fk",
+            ["bank_id", "word"],
+            BANK_WORDS_TABLE,
+            ["bank_id", "word"],
+            (constraint) => constraint.onDelete("cascade")
+        )
+        .execute();
+
+    await db.schema
+        .createIndex("guess_word_bank_vectors_bank_model_index")
+        .ifNotExists()
+        .on(VECTORS_TABLE)
+        .columns(["bank_id", "model_key"])
+        .execute();
+}
+
 /** 注册 guess-word 的 schema 与迁移。 */
 export function registerGuessWordSchema(schemas: SchemaRegistry): void {
     schemas.register({
@@ -306,6 +363,11 @@ export function registerGuessWordSchema(schemas: SchemaRegistry): void {
             [MIGRATION_NAME]: {
                 async up(db) {
                     await createTables(db);
+                },
+            },
+            [VECTOR_MIGRATION_NAME]: {
+                async up(db) {
+                    await createVectorTable(db);
                 },
             },
         },
@@ -388,6 +450,67 @@ export class GuessWordStore {
             updatedAt: bank.updatedAt,
             joined: joinedSet.has(bank.id),
         }));
+    }
+
+    async listBankWordVectors(
+        bankId: string,
+        modelKey: string
+    ): Promise<Map<string, Float32Array>> {
+        const rows = await this.#db
+            .selectFrom(VECTORS_TABLE)
+            .select(["word", "vector"])
+            .where("bank_id", "=", bankId)
+            .where("model_key", "=", modelKey)
+            .execute();
+        const vectors = new Map<string, Float32Array>();
+        for (const row of rows) {
+            vectors.set(row.word, bytesToVector(row.vector));
+        }
+        return vectors;
+    }
+
+    async insertBankWordVectors(
+        bankId: string,
+        modelKey: string,
+        vectors: ReadonlyMap<string, Float32Array>
+    ): Promise<void> {
+        if (vectors.size === 0) {
+            return;
+        }
+        const now = nowIso();
+        const entries = [...vectors].map(([word, vector]) => ({
+            bank_id: bankId,
+            word,
+            model_key: modelKey,
+            vector: vectorToBytes(vector),
+            created_at: now,
+        }));
+        await this.#db.transaction().execute(async (trx) => {
+            for (
+                let offset = 0;
+                offset < entries.length;
+                offset += VECTOR_INSERT_CHUNK
+            ) {
+                const chunk = entries.slice(
+                    offset,
+                    offset + VECTOR_INSERT_CHUNK
+                );
+                await trx
+                    .deleteFrom(VECTORS_TABLE)
+                    .where("bank_id", "=", bankId)
+                    .where("model_key", "=", modelKey)
+                    .where(
+                        "word",
+                        "in",
+                        chunk.map((entry) => entry.word)
+                    )
+                    .execute();
+                await trx
+                    .insertInto(VECTORS_TABLE)
+                    .values(chunk)
+                    .execute();
+            }
+        });
     }
 
     async getBank(bankId: string): Promise<GuessWordBankDetail> {
@@ -489,14 +612,43 @@ export class GuessWordStore {
                 .where("id", "=", bankId)
                 .execute();
             if (words !== undefined) {
-                await trx
-                    .deleteFrom(BANK_WORDS_TABLE)
+                const currentRows = await trx
+                    .selectFrom(BANK_WORDS_TABLE)
+                    .select("word")
                     .where("bank_id", "=", bankId)
                     .execute();
+                const currentWords = new Set(
+                    currentRows.map((row) => row.word)
+                );
+                const nextWords = new Set(words);
+                const removed = [...currentWords].filter(
+                    (word) => !nextWords.has(word)
+                );
+                for (
+                    let offset = 0;
+                    offset < removed.length;
+                    offset += WORD_INSERT_CHUNK
+                ) {
+                    await trx
+                        .deleteFrom(BANK_WORDS_TABLE)
+                        .where("bank_id", "=", bankId)
+                        .where(
+                            "word",
+                            "in",
+                            removed.slice(
+                                offset,
+                                offset + WORD_INSERT_CHUNK
+                            )
+                        )
+                        .execute();
+                }
+                const added = words.filter(
+                    (word) => !currentWords.has(word)
+                );
                 await insertWords({
                     db: trx,
                     bankId,
-                    words,
+                    words: added,
                     createdAt: now,
                 });
             }

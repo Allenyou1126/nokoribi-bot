@@ -25,11 +25,13 @@ const CLS_TOKEN_ID = 101;
 const SEP_TOKEN_ID = 102;
 const MAX_CONTENT_TOKENS = 510;
 const DOWNLOAD_TIMEOUT_MS = 180_000;
+const WORD_VECTOR_CACHE_LIMIT = 20_000;
 
 let tokenizer: Tokenizer | undefined;
 let session: InferenceSession | undefined;
 let initPromise: Promise<void> | undefined;
 let initError: string | undefined;
+const wordVectorCache = new Map<string, Float32Array>();
 
 if (parentPort === null) {
     throw new Error("guess-word scorer worker must run inside a worker thread");
@@ -242,6 +244,36 @@ async function embed(text: string): Promise<Float32Array> {
     return normalize(average);
 }
 
+async function embedWordCached(word: string): Promise<Float32Array> {
+    const trimmed = word.trim();
+    if (trimmed === "") {
+        throw new Error("Cannot embed empty text.");
+    }
+    const cached = wordVectorCache.get(trimmed);
+    if (cached !== undefined) {
+        return cached;
+    }
+    const vector = await embed(trimmed);
+    if (wordVectorCache.size >= WORD_VECTOR_CACHE_LIMIT) {
+        const oldest = wordVectorCache.keys().next().value;
+        if (oldest !== undefined) {
+            wordVectorCache.delete(oldest);
+        }
+    }
+    wordVectorCache.set(trimmed, vector);
+    return vector;
+}
+
+async function embedWords(
+    words: readonly string[]
+): Promise<Float32Array[]> {
+    const vectors: Float32Array[] = [];
+    for (const word of words) {
+        vectors.push(await embedWordCached(word));
+    }
+    return vectors;
+}
+
 async function score(text: string, target: Float32Array): Promise<number> {
     const textVec = await embed(text);
     const dot = [...zip(target, textVec)]
@@ -274,6 +306,23 @@ async function handle(message: ScorerWorkerRequest): Promise<void> {
                     type: "result",
                     id: message.id,
                     value: vector,
+                } satisfies ScorerWorkerResponse);
+            } catch (error) {
+                port.postMessage({
+                    type: "failure",
+                    id: message.id,
+                    message: errorMessage(error),
+                } satisfies ScorerWorkerResponse);
+            }
+            return;
+        }
+        case "embedWords": {
+            try {
+                const vectors = await embedWords(message.words);
+                port.postMessage({
+                    type: "result",
+                    id: message.id,
+                    value: vectors,
                 } satisfies ScorerWorkerResponse);
             } catch (error) {
                 port.postMessage({

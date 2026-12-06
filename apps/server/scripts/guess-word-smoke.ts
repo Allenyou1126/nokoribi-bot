@@ -13,6 +13,7 @@ import type {
 } from "../src/libs/command";
 import type { DatabaseSchema } from "../src/libs/database/schema";
 import { SchemaRegistry } from "../src/libs/database/schema";
+import { GuessWordBankVectorizer } from "../src/plugins/guess-word/bank-vectorizer";
 import { registerGuessWordCommands } from "../src/plugins/guess-word/commands";
 import {
     GuessWordInUseError,
@@ -28,6 +29,14 @@ import {
     GuessWordStore,
     registerGuessWordSchema,
 } from "../src/plugins/guess-word/store";
+
+function createDeferred(): { promise: Promise<void>; resolve: () => void } {
+    let resolveFn!: () => void;
+    const promise = new Promise<void>((resolve) => {
+        resolveFn = resolve;
+    });
+    return { promise, resolve: resolveFn };
+}
 
 const GROUP_ID = "group-openid";
 const GAME_GROUP_ID = "game-group-openid";
@@ -63,6 +72,148 @@ const stubScorer: GuessWordScorerLike = {
         });
     },
 };
+
+async function testBankVectors(store: GuessWordStore): Promise<void> {
+    const bank = await store.createBank({
+        name: "向量测试词库",
+        words: ["苹果", "香蕉"],
+    });
+    const modelKey = "test-model";
+
+    assert.equal((await store.listBankWordVectors(bank.id, modelKey)).size, 0);
+
+    await store.insertBankWordVectors(
+        bank.id,
+        modelKey,
+        new Map([
+            ["苹果", new Float32Array([0.25, -0.5, 0.75])],
+            ["香蕉", new Float32Array([1, 0, 0])],
+        ])
+    );
+    const vectors = await store.listBankWordVectors(bank.id, modelKey);
+    assert.equal(vectors.size, 2);
+    assert.deepEqual([...(vectors.get("苹果") ?? [])], [0.25, -0.5, 0.75]);
+    assert.deepEqual([...(vectors.get("香蕉") ?? [])], [1, 0, 0]);
+
+    await store.insertBankWordVectors(
+        bank.id,
+        modelKey,
+        new Map([["苹果", new Float32Array([0.5, 0.5, 0])]])
+    );
+    const upserted = await store.listBankWordVectors(bank.id, modelKey);
+    assert.deepEqual([...(upserted.get("苹果") ?? [])], [0.5, 0.5, 0]);
+
+    await store.updateBank(bank.id, { words: ["香蕉", "橘子"] });
+    const afterUpdate = await store.listBankWordVectors(bank.id, modelKey);
+    assert.equal(afterUpdate.size, 1);
+    assert.equal(afterUpdate.has("香蕉"), true);
+    assert.equal(afterUpdate.has("苹果"), false);
+}
+
+async function testBankVectorizer(store: GuessWordStore): Promise<void> {
+    const calls: string[] = [];
+    const scorer = {
+        embedWords(words: readonly string[]): Promise<Float32Array[]> {
+            calls.push(...words);
+            return Promise.resolve(
+                words.map((word) => new Float32Array([word.length, 1]))
+            );
+        },
+    };
+    const vectorizer = new GuessWordBankVectorizer({
+        store,
+        scorer,
+        modelKey: "vector-model",
+    });
+    const bank = await store.createBank({
+        name: "回填词库",
+        words: ["甲", "乙"],
+    });
+
+    vectorizer.enqueue(bank.id);
+    await vectorizer.whenIdle();
+    const vectors = await store.listBankWordVectors(
+        bank.id,
+        "vector-model"
+    );
+    assert.equal(vectors.size, 2);
+    assert.deepEqual([...(vectors.get("甲") ?? [])], [1, 1]);
+    assert.deepEqual([...(vectors.get("乙") ?? [])], [1, 1]);
+    assert.ok(calls.includes("甲"));
+
+    const callsBefore = calls.length;
+    vectorizer.enqueue(bank.id);
+    await vectorizer.whenIdle();
+    assert.equal(calls.length, callsBefore, "existing vectors are reused");
+
+    const backfillBank = await store.createBank({
+        name: "启动回填词库",
+        words: ["丙"],
+    });
+    await vectorizer.initialize();
+    await vectorizer.whenIdle();
+    const backfilled = await store.listBankWordVectors(
+        backfillBank.id,
+        "vector-model"
+    );
+    assert.equal(backfilled.size, 1);
+    assert.deepEqual([...(backfilled.get("丙") ?? [])], [1, 1]);
+
+    const started = createDeferred();
+    const gate = createDeferred();
+    const staleCalls: string[][] = [];
+    const staleScorer = {
+        async embedWords(words: readonly string[]): Promise<Float32Array[]> {
+            staleCalls.push([...words]);
+            started.resolve();
+            if (staleCalls.length === 1) {
+                await gate.promise;
+            }
+            return words.map((word) => new Float32Array([word.length]));
+        },
+    };
+    const staleVectorizer = new GuessWordBankVectorizer({
+        store,
+        scorer: staleScorer,
+        modelKey: "stale-model",
+    });
+    const staleBank = await store.createBank({
+        name: "过期词库",
+        words: ["旧词"],
+    });
+    staleVectorizer.enqueue(staleBank.id);
+    await started.promise;
+    await store.updateBank(staleBank.id, { words: ["新词"] });
+    gate.resolve();
+    await staleVectorizer.whenIdle();
+    const staleVectors = await store.listBankWordVectors(
+        staleBank.id,
+        "stale-model"
+    );
+    assert.equal(staleVectors.has("旧词"), false);
+    assert.equal(staleVectors.has("新词"), true);
+
+    const failingVectorizer = new GuessWordBankVectorizer({
+        store,
+        scorer: {
+            embedWords(): Promise<Float32Array[]> {
+                return Promise.reject(new Error("embedding failed"));
+            },
+        },
+        modelKey: "failing-model",
+    });
+    const failingBank = await store.createBank({
+        name: "失败词库",
+        words: ["丁"],
+    });
+    failingVectorizer.enqueue(failingBank.id);
+    await failingVectorizer.whenIdle();
+    assert.equal(
+        (await store.listBankWordVectors(failingBank.id, "failing-model"))
+            .size,
+        0
+    );
+}
 
 async function testGame(store: GuessWordStore): Promise<void> {
     let clock = new Date("2026-12-04T10:00:00.000Z");
@@ -754,6 +905,7 @@ async function main(): Promise<void> {
     for (const table of [
         "guess_word_banks",
         "guess_word_bank_words",
+        "guess_word_bank_vectors",
         "guess_word_groups",
         "guess_word_group_banks",
         "guess_word_rounds",
@@ -835,6 +987,8 @@ async function main(): Promise<void> {
     await testGame(store);
     await testTopK(store);
     await testBankLimits(db);
+    await testBankVectors(store);
+    await testBankVectorizer(store);
 
     const commandRegistry = await testCommands(store);
     await testListener(store, commandRegistry);

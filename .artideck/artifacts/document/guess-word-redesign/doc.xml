@@ -254,7 +254,7 @@
     <li>猜空参数：<code>用法：@机器人 /提交猜词 你猜的词</code>。</li>
   </ul>
   <h2 id="GRTqJ1iv">数据模型</h2>
-  <p id="BSgsur-7">新增 schema <code>guess-word</code>，一个迁移 <code>001_create_guess_word_tables</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
+  <p id="BSgsur-7">新增 schema <code>guess-word</code>，迁移 <code>001_create_guess_word_tables</code>、<code>002_create_bank_vectors</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
   <codeblock id="FRBeyM0X" lang="sql">
 -- 词库
 guess_word_banks(
@@ -270,6 +270,18 @@ guess_word_bank_words(
   created_at text not null,
   primary key (bank_id, word)
 )
+
+-- 词库词预计算向量
+guess_word_bank_vectors(
+  bank_id text not null,
+  word text not null,
+  model_key text not null,        -- bge-small-zh-v1.5-int8
+  vector blob not null,           -- 归一化 float32，约 2KB/词
+  created_at text not null,
+  primary key (bank_id, word, model_key),
+  foreign key (bank_id, word) references guess_word_bank_words(bank_id, word) on delete cascade
+)
+-- index (bank_id, model_key)
 
 -- 群与已加入词库（多对多）
 guess_word_groups(
@@ -327,7 +339,8 @@ guess_word_members(
     <li>每群最多一个 <code>ended_at is null</code> 的轮次；由每群统一的 mutation 队列保证（猜中结算、开关、加库/移库都走同一队列），不建额外唯一索引。</li>
     <li><code>guess_word_groups</code> 行在第一次管理命令时创建；只查询的玩家不建行。</li>
     <li>词库被任何群加入（即使游戏关闭）时不能删除或清空；API 返回 409/400，群侧先移出。</li>
-    <li>编辑词库词表允许；当前轮不变，下一轮使用新词表。</li>
+    <li>编辑词库词表允许；当前轮不变，下一轮使用新词表。更新时只删除被移除词的词向量，未变化词继续复用。</li>
+    <li>词向量由 <code>bank-vectorizer</code> 在后台补齐：启动回填、创建/更新/导入后入队、按 bank 串行；bank <code>updated_at</code> 在计算期间变化则丢弃结果并重跑。向量写入失败只记日志，下次启动或变更重试。</li>
     <li>榜单名字来自 <code>guess_word_members</code>；缺失时回退到得分行的 <code>user_name</code>。</li>
   </ul>
   <h2 id="BL1jZR3g">词库后台</h2>
@@ -385,19 +398,20 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <h2 id="0rvT3wq_">评分器</h2>
   <ul id="27zZufgt">
     <li>Node 移植：<code>onnxruntime-node</code> + <code>@huggingface/tokenizers</code>；使用与 Python demo 相同的 <code>Xenova/bge-small-zh-v1.5</code> 的 <code>model_int8.onnx</code>、<code>tokenizer.json</code>、<code>tokenizer_config.json</code>。</li>
-    <li>推理放在 <code>worker_threads</code> 的 <code>scorer-worker</code> 中；主线程只负责消息、target 与结果编排，避免 <code>onnxruntime-node</code> 的同步 <code>session.run</code> 阻塞事件循环。模型 smoke 在 914 字长消息评分期间测到最大事件循环间隔 1.4ms（修复前 38.7ms）。</li>
+    <li>推理放在 <code>worker_threads</code> 的 <code>scorer-worker</code> 中；主线程只负责消息、target 与结果编排，避免 <code>onnxruntime-node</code> 的同步 <code>session.run</code> 阻塞事件循环。模型 smoke 在 914 字长消息评分期间测到最大事件循环间隔 1.2ms（修复前 38.7ms）。</li>
     <li>模型目录：<code>path.join(getConfigDir(), &quot;data/models/bge-small-zh-v1.5&quot;)</code>；可用 <code>GUESS_WORD_MODEL_DIR</code> 覆盖。首次缺失时从 HuggingFace 下载；<b>不做 SHA-256</b>，下载到临时文件后 rename；失败记录 error 并让线索不可用，猜中/查询仍可用。</li>
     <li>加载：tokenizer + InferenceSession（CPU、intraOpNumThreads 2）；插件 setup 启动后台初始化，不阻塞 Bot 启动。</li>
     <li>Embed：<code>encode(text, { return_token_type_ids: true })</code>；按 510 个内容 token 分块、补 CLS/SEP；每块取 <code>last_hidden_state[0,0]</code>，按内容 token 数加权平均，L2 归一化。这复刻 Python 的 overflow 行为；已验证 914 字样例同为 48.5 分。</li>
     <li>分数：<code>clip(dot, -1, 1) * 100</code>，四舍五入到 1 位小数；50/60/70 三档。</li>
     <li>目标词向量按 round id 缓存；换轮时异步预热。消息在模型未就绪时跳过线索并记录 debug；不阻塞猜中判定。</li>
+    <li>词库向量：<code>embedWords</code> 批量请求走同一个 worker，worker 内按词缓存归一化向量（上限 20000）；<code>bank-vectorizer</code> 按 200 词分批写库，避免一次 IPC 过大。</li>
     <li>性能参考：同一模型下 Node 与 Python 对 20 条样例分数完全一致；单条短消息约 2ms，模型加载约 79ms（本机实测）。</li>
   </ul>
   <h2 id="qJoa3Gbn">运行时结构</h2>
   <h3 id="QOCACGY2">服务端文件</h3>
   <ul id="a9AFPKjb">
     <li><code>apps/server/src/plugins/guess-word/index.ts</code>：注册 schema、创建 store/scorer/game、注册命令与 API、挂 <code>message.group</code> 监听、启动模型初始化。</li>
-    <li><code>types.ts</code>、<code>store.ts</code>（迁移/CRUD/事务）、<code>scorer.ts</code>、<code>game.ts</code>、<code>commands.ts</code>、<code>listener.ts</code>、<code>messages.ts</code>、<code>api.ts</code>、<code>roles.ts</code>、<code>errors.ts</code>。</li>
+    <li><code>types.ts</code>、<code>store.ts</code>（迁移/CRUD/事务）、<code>scorer.ts</code>、<code>bank-vectorizer.ts</code>、<code>game.ts</code>、<code>commands.ts</code>、<code>listener.ts</code>、<code>messages.ts</code>、<code>api.ts</code>、<code>roles.ts</code>、<code>errors.ts</code>。</li>
     <li>依赖注入沿用 <code>PluginContext</code> 的 <code>api</code>/<code>bot</code>/<code>cmd</code>/<code>db</code>/<code>logger</code>。</li>
   </ul>
   <h3 id="slVSYJTl">消息处理顺序</h3>

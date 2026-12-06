@@ -27,7 +27,9 @@ export type GuessWordScorerOptions = {
 };
 
 type PendingRequest = {
-    readonly resolve: (value: Float32Array | number) => void;
+    readonly resolve: (
+        value: Float32Array | number | readonly Float32Array[]
+    ) => void;
     readonly reject: (error: Error) => void;
 };
 
@@ -171,6 +173,30 @@ export class GuessWordScorer {
         return value;
     }
 
+    async embedWords(words: readonly string[]): Promise<Float32Array[]> {
+        await this.ensureReady();
+        const trimmed = words.map((word) => word.trim());
+        if (trimmed.some((word) => word === "")) {
+            throw new Error("Cannot embed empty text.");
+        }
+        if (trimmed.length === 0) {
+            return [];
+        }
+        const value = await this.#request({
+            type: "embedWords",
+            words: trimmed,
+        });
+        if (
+            !Array.isArray(value) ||
+            value.some((vector) => !(vector instanceof Float32Array))
+        ) {
+            throw new TypeError(
+                "Guess word scorer worker returned invalid vectors."
+            );
+        }
+        return value as Float32Array[];
+    }
+
     /** 终止 worker；主要用于测试和关停。 */
     async dispose(): Promise<void> {
         this.#disposed = true;
@@ -295,11 +321,15 @@ export class GuessWordScorer {
         request:
             | { readonly type: "embed"; readonly text: string }
             | {
+                  readonly type: "embedWords";
+                  readonly words: readonly string[];
+              }
+            | {
                   readonly type: "score";
                   readonly text: string;
                   readonly target: Float32Array;
               }
-    ): Promise<Float32Array | number> {
+    ): Promise<Float32Array | number | readonly Float32Array[]> {
         const worker = this.#worker;
         if (worker === undefined || this.#state !== "ready") {
             return Promise.reject(
@@ -308,7 +338,9 @@ export class GuessWordScorer {
         }
         this.#nextRequestId += 1;
         const id = this.#nextRequestId;
-        return new Promise<Float32Array | number>((resolve, reject) => {
+        return new Promise<
+            Float32Array | number | readonly Float32Array[]
+        >((resolve, reject) => {
             this.#pending.set(id, { resolve, reject });
             try {
                 worker.postMessage({

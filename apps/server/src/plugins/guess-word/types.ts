@@ -6,6 +6,16 @@ export type GuessWordBankRow = {
     updated_at: string;
 };
 
+/** `guess_word_bank_vectors` 表的一行；预计算并持久化的词向量。 */
+export type GuessWordBankVectorRow = {
+    bank_id: string;
+    word: string;
+    model_key: string;
+    /** 归一化 float32 向量的原始字节。 */
+    vector: Uint8Array;
+    created_at: string;
+};
+
 /** `guess_word_bank_words` 表的一行。 */
 export type GuessWordBankWordRow = {
     bank_id: string;

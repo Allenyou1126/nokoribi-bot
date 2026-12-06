@@ -1,4 +1,4 @@
-/* oxlint-disable no-console, max-statements, max-lines-per-function, import/max-dependencies -- API 冒烟集中验证鉴权、CRUD、导入与错误码 */
+/* oxlint-disable no-console, max-statements, max-lines, max-lines-per-function, import/max-dependencies -- API 冒烟集中验证鉴权、CRUD、导入与错误码 */
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -92,7 +92,13 @@ async function main(): Promise<void> {
     await database.migrate();
 
     const store = new GuessWordStore(database.db);
-    registerGuessWordApi(api, { store });
+    const changedBanks: string[] = [];
+    registerGuessWordApi(api, {
+        store,
+        onBankChanged: (bankId) => {
+            changedBanks.push(bankId);
+        },
+    });
     const app = createApp({} as unknown as Bot);
 
     const owner = await issueToken(database.db, {
@@ -151,6 +157,7 @@ async function main(): Promise<void> {
     }>(created);
     assert.equal(createdBank.name, "HSK");
     assert.deepEqual(createdBank.words, ["苹果", "香蕉"]);
+    assert.ok(changedBanks.includes(createdBank.id));
 
     const list = await request(app, basePath, { token: owner.token });
     const listBody = await readJson<{
@@ -178,6 +185,10 @@ async function main(): Promise<void> {
         updatedBank.words,
         ["苹果", "香蕉", "橘子"].toSorted()
     );
+    assert.equal(
+        changedBanks.filter((bankId) => bankId === createdBank.id).length,
+        2
+    );
 
     const splitImport = await request(app, `${basePath}/import`, {
         method: "POST",
@@ -191,13 +202,18 @@ async function main(): Promise<void> {
         },
     });
     expectStatus(splitImport, 200);
-    const splitBody = await readJson<{ banks: { name: string }[] }>(
+    const splitBody = await readJson<{
+        banks: { id: string; name: string }[];
+    }>(
         splitImport
     );
     assert.deepEqual(
         splitBody.banks.map((bank) => bank.name).toSorted(),
         ["聊天", "成语"].toSorted()
     );
+    for (const bank of splitBody.banks) {
+        assert.ok(changedBanks.includes(bank.id));
+    }
 
     const mergeImport = await request(app, `${basePath}/import`, {
         method: "POST",

@@ -11,6 +11,11 @@ export type ScorerWorkerRequest =
           readonly text: string;
       }
     | {
+          readonly type: "embedWords";
+          readonly id: number;
+          readonly words: readonly string[];
+      }
+    | {
           readonly type: "score";
           readonly id: number;
           readonly text: string;
@@ -28,7 +33,7 @@ export type ScorerWorkerResponse =
     | {
           readonly type: "result";
           readonly id: number;
-          readonly value: Float32Array | number;
+          readonly value: Float32Array | number | readonly Float32Array[];
       }
     | {
           readonly type: "failure";
