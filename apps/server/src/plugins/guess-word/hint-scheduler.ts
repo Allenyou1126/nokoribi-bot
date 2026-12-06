@@ -1,4 +1,4 @@
-/* oxlint-disable max-statements -- 调度器集中处理 generation、校验、发送与重排 */
+/* oxlint-disable max-statements, max-lines -- 调度器集中处理 generation、等待发言、校验、发送与重排 */
 import type { Logger } from "log4js";
 
 import type { Bot } from "qq-official-bot";
@@ -80,6 +80,7 @@ export class GuessWordHintScheduler {
     readonly #timers = new Map<string, TimerEntry>();
     readonly #generations = new Map<string, number>();
     readonly #hinted = new Map<string, Set<string>>();
+    readonly #waiting = new Map<string, string>();
 
     constructor(options: GuessWordHintSchedulerOptions) {
         this.#bot = options.bot;
@@ -106,16 +107,29 @@ export class GuessWordHintScheduler {
     }
 
     onTop1Updated(groupId: string, roundId: string): void {
+        this.#waiting.delete(groupId);
         this.#invalidate(groupId);
         void this.#scheduleIfActive(groupId, roundId);
     }
 
     refresh(groupId: string): void {
+        this.#waiting.delete(groupId);
         this.#invalidate(groupId);
         void this.#scheduleIfActive(groupId);
     }
 
+    /** 提示发出后收到群消息；只有处于等待状态时才启动下一个间隔。 */
+    onGroupActivity(groupId: string): void {
+        const roundId = this.#waiting.get(groupId);
+        if (roundId === undefined) {
+            return;
+        }
+        this.#waiting.delete(groupId);
+        void this.#scheduleIfActive(groupId, roundId);
+    }
+
     onRoundDiscarded(groupId: string, roundId: string): void {
+        this.#waiting.delete(groupId);
         this.#invalidate(groupId);
         this.#hinted.delete(roundId);
     }
@@ -263,8 +277,10 @@ export class GuessWordHintScheduler {
             this.#game.topK,
             includeTopK
         );
+        let sent = false;
         try {
             await this.#bot.sendGroupMessage(groupId, message);
+            sent = true;
         } catch (error) {
             this.#logger?.warn(
                 "Failed to send guess-word timed hint.",
@@ -276,6 +292,10 @@ export class GuessWordHintScheduler {
         if (this.#generations.get(groupId) !== generation) {
             return;
         }
-        void this.#scheduleIfActive(groupId, roundId);
+        if (!sent) {
+            void this.#scheduleIfActive(groupId, roundId);
+            return;
+        }
+        this.#waiting.set(groupId, roundId);
     }
 }

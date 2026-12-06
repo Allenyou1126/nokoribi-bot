@@ -705,7 +705,13 @@ async function testHintScheduler(): Promise<void> {
     assert.match(sent[0], /甲/u);
     assert.match(sent[0], /80\.0/u);
     assert.match(sent[0], /本轮相近词 Top2/u);
-    assert.equal(timers.size, 1);
+    assert.equal(timers.size, 0, "after a hint wait for group activity");
+
+    scheduler.onGroupActivity(group.group_id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 1, "group activity starts the next timer");
 
     scheduler.onTop1Updated(group.group_id, round.id);
     for (let index = 0; index < 3; index += 1) {
@@ -720,6 +726,11 @@ async function testHintScheduler(): Promise<void> {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
     assert.equal(timers.size, 0);
+    scheduler.onGroupActivity(group.group_id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 0, "activity must not start while hints are off");
 
     group.hints_enabled = 1;
     hint = null;
@@ -741,6 +752,12 @@ async function testHintScheduler(): Promise<void> {
     assert.equal(sent.length, 2);
     assert.match(sent[1], /30\.0/u);
     assert.doesNotMatch(sent[1], /本轮相近词/u);
+    assert.equal(timers.size, 0, "no-list hint also waits for group activity");
+    scheduler.onGroupActivity(group.group_id);
+    for (let index = 0; index < 3; index += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    assert.equal(timers.size, 1);
 
     scheduler.onRoundDiscarded(group.group_id, round.id);
     for (let index = 0; index < 3; index += 1) {
@@ -1393,7 +1410,17 @@ async function testListener(
     });
     await game.addBank(LISTENER_GROUP_ID, bank.id);
     const bot = { on: () => null } as unknown as Bot;
-    const handler = attachGuessWordListener({ bot, cmd, game });
+    const activities: string[] = [];
+    const handler = attachGuessWordListener({
+        bot,
+        cmd,
+        game,
+        hints: {
+            onGroupActivity: (groupId) => {
+                activities.push(groupId);
+            },
+        },
+    });
 
     await store.deleteCurrentRound(LISTENER_GROUP_ID);
     const lazyEvent = createFakeGroupEvent("大家好啊");
@@ -1457,6 +1484,7 @@ async function testListener(
         (await game.getLeaderboard(LISTENER_GROUP_ID, "total")).length,
         1
     );
+    assert.ok(activities.length > 0);
 }
 
 async function main(): Promise<void> {

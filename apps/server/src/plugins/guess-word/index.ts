@@ -56,7 +56,7 @@ export default definePlugin({
         hintRef.current = hints;
 
         registerGuessWordCommands({ cmd, game, hints, logger });
-        attachGuessWordListener({ bot, cmd, game, logger });
+        attachGuessWordListener({ bot, cmd, game, hints, logger });
         registerGuessWordApi(api, {
             store,
             onBankChanged: (bankId) => vectorizer.enqueue(bankId),

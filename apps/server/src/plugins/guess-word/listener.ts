@@ -15,6 +15,9 @@ export type GuessWordListenerOptions = {
     readonly bot: Bot;
     readonly cmd: CommandRegistry;
     readonly game: GuessWordGame;
+    readonly hints: {
+        readonly onGroupActivity: (groupId: string) => void;
+    };
     readonly logger?: Logger;
 };
 
@@ -37,7 +40,7 @@ function nameOf(event: GroupMessageEvent): string {
 export function attachGuessWordListener(
     options: GuessWordListenerOptions
 ): (event: GroupMessageEvent) => Promise<void> {
-    const { bot, cmd, game, logger } = options;
+    const { bot, cmd, game, hints, logger } = options;
     const seen = new Map<string, true>();
 
     async function safeReply(
@@ -178,6 +181,7 @@ export function attachGuessWordListener(
             if (remember(event.message_id)) {
                 return;
             }
+            hints.onGroupActivity(event.group_id);
 
             if (event.sub_type === "at") {
                 const commandText = text.startsWith("/")
