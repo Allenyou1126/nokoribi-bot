@@ -750,23 +750,45 @@ export class GuessWordGame {
     async #pickWord(
         groupId: string
     ): Promise<GuessWordWordCandidate | undefined> {
-        const words = await this.#store.listGroupWords(groupId);
+        const selectedDate = beijingDate(this.#now());
+        const [words, recentWords, todayWords] = await Promise.all([
+            this.#store.listGroupWords(groupId),
+            this.#store.listRecentWords(
+                groupId,
+                GUESS_WORD_LIMITS.recentRounds
+            ),
+            this.#store.listDailyWords(groupId, selectedDate),
+        ]);
         if (words.length === 0) {
             return undefined;
         }
-        const recent = new Set(
-            await this.#store.listRecentWords(
-                groupId,
-                GUESS_WORD_LIMITS.recentRounds
-            )
+        const recent = new Set(recentWords);
+        const today = new Set(todayWords);
+        let pool = words.filter(
+            (word) => !recent.has(word.word) && !today.has(word.word)
         );
-        const candidates = words.filter((word) => !recent.has(word.word));
-        const pool = candidates.length > 0 ? candidates : words;
+        if (pool.length === 0) {
+            pool = words.filter((word) => !today.has(word.word));
+        }
+        if (pool.length === 0) {
+            const [latest] = recentWords;
+            const withoutLatest =
+                latest === undefined
+                    ? words
+                    : words.filter((word) => word.word !== latest);
+            pool = withoutLatest.length > 0 ? withoutLatest : words;
+        }
         const index = Math.min(
             Math.max(0, this.#randomInt(pool.length)),
             pool.length - 1
         );
-        return pool[index];
+        const selected = pool[index];
+        await this.#store.addDailyWord(
+            groupId,
+            selectedDate,
+            selected.word
+        );
+        return selected;
     }
 }
 

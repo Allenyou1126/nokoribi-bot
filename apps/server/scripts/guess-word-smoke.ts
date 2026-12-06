@@ -324,6 +324,70 @@ async function testHintsData(store: GuessWordStore): Promise<void> {
     assert.equal(hintCandidates.has("普通"), false);
 }
 
+async function testDailyWords(store: GuessWordStore): Promise<void> {
+    const groupA = "daily-query-a";
+    const groupB = "daily-query-b";
+    await store.ensureGroup(groupA);
+    await store.ensureGroup(groupB);
+    await store.addDailyWord(groupA, "2026-12-04", "日一");
+    await store.addDailyWord(groupA, "2026-12-04", "日二");
+    await store.addDailyWord(groupA, "2026-12-04", "日一");
+    await store.addDailyWord(groupA, "2026-12-05", "日三");
+    await store.addDailyWord(groupB, "2026-12-04", "日二");
+
+    const words = await store.listDailyWords(groupA, "2026-12-04");
+    assert.deepEqual(words.toSorted(), ["日一", "日二"].toSorted());
+    const nextDay = await store.listDailyWords(groupA, "2026-12-05");
+    assert.deepEqual(nextDay, ["日三"]);
+    const other = await store.listDailyWords(groupB, "2026-12-04");
+    assert.deepEqual(other, ["日二"]);
+}
+
+async function testDailySelection(store: GuessWordStore): Promise<void> {
+    const bank = await store.createBank({
+        name: "每日去重游戏库",
+        words: ["甲", "乙", "丙"],
+    });
+    const group = "daily-game-group";
+    await store.addGroupBank(group, bank.id);
+    let clock = new Date("2026-12-04T10:00:00.000Z");
+    const game = new GuessWordGame({
+        store,
+        scorer: stubScorer,
+        now: () => clock,
+        randomInt: () => 0,
+    });
+    const enabled = await game.enable(group);
+    assert.equal(enabled.status, "enabled");
+    const first = await game.getCurrentRound(group);
+    assert.ok(first !== undefined);
+    const seen = [first.word];
+    for (let index = 0; index < 2; index += 1) {
+        await game.skip(group);
+        const round = await game.getCurrentRound(group);
+        assert.ok(round !== undefined);
+        seen.push(round.word);
+    }
+    assert.equal(new Set(seen).size, 3, "same-day target words must be unique");
+    await game.skip(group);
+    const fourth = await game.getCurrentRound(group);
+    assert.ok(fourth !== undefined);
+    assert.ok(seen.includes(fourth.word), "exhausted pool may reuse");
+
+    clock = new Date("2026-12-05T10:00:00.000Z");
+    await game.skip(group);
+    const nextDay = await game.getCurrentRound(group);
+    assert.ok(nextDay !== undefined);
+
+    const otherGroup = "daily-game-other";
+    await store.addGroupBank(otherGroup, bank.id);
+    const otherEnabled = await game.enable(otherGroup);
+    assert.equal(otherEnabled.status, "enabled");
+    const otherRound = await game.getCurrentRound(otherGroup);
+    assert.ok(otherRound !== undefined);
+    assert.equal(otherRound.word, first.word, "different groups do not share daily history");
+}
+
 async function testHintBankData(store: GuessWordStore): Promise<void> {
     const normal = await store.createBank({
         name: "提示开关普通库",
@@ -1696,7 +1760,9 @@ async function main(): Promise<void> {
     testHintSelection();
     testTopKHelpers();
     await testHintsData(store);
+    await testDailyWords(store);
     await testHintBankData(store);
+    await testDailySelection(store);
     await testHintBankGame(store);
     await testHintGame(store);
     await testHintScheduler();

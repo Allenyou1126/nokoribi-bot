@@ -25,6 +25,14 @@ export type GuessWordBankWordRow = {
     created_at: string;
 };
 
+/** `guess_word_daily_words` 表的一行；同群同天已选目标词。 */
+export type GuessWordDailyWordRow = {
+    group_id: string;
+    selected_date: string;
+    word: string;
+    created_at: string;
+};
+
 /** `guess_word_groups` 表的一行。 */
 export type GuessWordGroupRow = {
     group_id: string;

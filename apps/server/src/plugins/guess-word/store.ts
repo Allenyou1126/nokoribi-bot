@@ -22,6 +22,7 @@ import type {
     GuessWordBankVectorRow,
     GuessWordBankWordRow,
     GuessWordGroupBankRow,
+    GuessWordDailyWordRow,
     GuessWordGroupRow,
     GuessWordLeaderboardEntry,
     GuessWordMemberRow,
@@ -37,6 +38,7 @@ const MIGRATION_NAME = "001_create_guess_word_tables";
 const VECTOR_MIGRATION_NAME = "002_create_bank_vectors";
 const HINTS_MIGRATION_NAME = "003_add_hints_enabled";
 const HINT_BANK_MIGRATION_NAME = "004_add_hint_bank_flag";
+const DAILY_WORDS_MIGRATION_NAME = "005_create_daily_words";
 const BANKS_TABLE = "guess_word_banks";
 const BANK_WORDS_TABLE = "guess_word_bank_words";
 const VECTORS_TABLE = "guess_word_bank_vectors";
@@ -45,6 +47,7 @@ const GROUP_BANKS_TABLE = "guess_word_group_banks";
 const ROUNDS_TABLE = "guess_word_rounds";
 const SCORES_TABLE = "guess_word_scores";
 const MEMBERS_TABLE = "guess_word_members";
+const DAILY_WORDS_TABLE = "guess_word_daily_words";
 const WORD_INSERT_CHUNK = 200;
 const VECTOR_INSERT_CHUNK = 100;
 
@@ -59,6 +62,7 @@ declare module "@/libs/database" {
         guess_word_rounds: GuessWordRoundRow;
         guess_word_scores: GuessWordScoreRow;
         guess_word_members: GuessWordMemberRow;
+        guess_word_daily_words: GuessWordDailyWordRow;
     }
 }
 
@@ -379,6 +383,31 @@ async function addHintBankColumn(
         .execute();
 }
 
+async function createDailyWordsTable(
+    db: Kysely<DatabaseSchema>
+): Promise<void> {
+    await db.schema
+        .createTable(DAILY_WORDS_TABLE)
+        .ifNotExists()
+        .addColumn("group_id", "text", (column) =>
+            column
+                .notNull()
+                .references(`${GROUPS_TABLE}.group_id`)
+                .onDelete("cascade")
+        )
+        .addColumn("selected_date", "text", (column) =>
+            column.notNull()
+        )
+        .addColumn("word", "text", (column) => column.notNull())
+        .addColumn("created_at", "text", (column) => column.notNull())
+        .addPrimaryKeyConstraint("guess_word_daily_words_pkey", [
+            "group_id",
+            "selected_date",
+            "word",
+        ])
+        .execute();
+}
+
 /** 注册 guess-word 的 schema 与迁移。 */
 export function registerGuessWordSchema(schemas: SchemaRegistry): void {
     schemas.register({
@@ -402,6 +431,11 @@ export function registerGuessWordSchema(schemas: SchemaRegistry): void {
             [HINT_BANK_MIGRATION_NAME]: {
                 async up(db) {
                     await addHintBankColumn(db);
+                },
+            },
+            [DAILY_WORDS_MIGRATION_NAME]: {
+                async up(db) {
+                    await createDailyWordsTable(db);
                 },
             },
         },
@@ -960,6 +994,41 @@ export class GuessWordStore {
             .limit(limit)
             .execute();
         return rows.map((row) => row.word);
+    }
+
+    async addDailyWord(
+        groupId: string,
+        selectedDate: string,
+        word: string
+    ): Promise<void> {
+        await this.ensureGroup(groupId);
+        await this.#db
+            .insertInto(DAILY_WORDS_TABLE)
+            .values({
+                group_id: groupId,
+                selected_date: selectedDate,
+                word,
+                created_at: nowIso(),
+            })
+            .onConflict((conflict) =>
+                conflict
+                    .columns(["group_id", "selected_date", "word"])
+                    .doNothing()
+            )
+            .execute();
+    }
+
+    async listDailyWords(
+        groupId: string,
+        selectedDate: string
+    ): Promise<string[]> {
+        const rows = await this.#db
+            .selectFrom(DAILY_WORDS_TABLE)
+            .select("word")
+            .where("group_id", "=", groupId)
+            .where("selected_date", "=", selectedDate)
+            .execute();
+        return [...new Set(rows.map((row) => row.word))];
     }
 
     async listGroupWords(groupId: string): Promise<GuessWordWordCandidate[]> {

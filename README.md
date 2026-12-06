@@ -664,7 +664,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 
 群聊猜词玩法：每群一轮一个隐藏词，机器人用 BGE-small 对普通消息做整句相似度，按默认 50/60/70 分档回复线索；猜中 +1 分并立即换词。每群默认关闭，由群主/管理员开启并选择词库。
 
-- 一个群可以同时加入多个词库，抽词池是这些库的并集；同一群最近 20 轮的词不重复，词池耗尽时允许重复；并集为空时自动暂停。
+- 一个群可以同时加入多个词库，抽词池是这些库的并集；同一群最近 20 轮的词不重复，且同一北京时间自然日内不重复；当天词池耗尽时允许复用，并优先避开最近一轮；并集为空时自动暂停。已选目标词写入 `guess_word_daily_words`，跳过/关闭也会保留，重启不丢。
 - 标准线索只回复 50 分以上的普通消息：50–59.9 👀、60–69.9 💡、70+ 🔥，格式为「表情 + 一位小数 + 表情 +（答案是 N 个字）」；低于 50 且没有进入 TopK 时静默。纯图片/表情、命令消息、机器人自己的消息不参与评分；卡片/聊天记录/并行消息等不支持的消息类型会直接忽略。过滤只按消息类型，不按文本内容——普通文本即使恰好是「暂不能查看该消息内容」也照常参与评分。
 - 每轮维护相似度 TopK（默认 10，最低入榜分数默认 20）；低于 50 但进入 TopK 的消息也会收到 🧊 提示，并在提示后附新的 TopK 列表；同一消息（NFKC、空白和大小写归一后）只占一个位置。纯聊天不需要 @，TopK 只是相对接近度，不改变猜中判定。
 - 直接发词、或 `@机器人 /提交猜词 候选词` 算猜中；`@机器人 /提交猜词` 猜错回复「没猜中，再试试。」。胜利回复总是公布本轮答案与新轮字数。
@@ -724,7 +724,7 @@ Dashboard 的「毛毛图库」页面（`/furry-image`）覆盖同一套管理�
 - 模型加载失败时仅线索不可用，猜中/查询仍可用；不会阻塞 Bot 启动。
 - 词库词的归一化向量在后台预计算并持久化到 `guess_word_bank_vectors`（模型 key `bge-small-zh-v1.5-int8`）：启动时回填缺失向量，词库创建/更新/导入后自动补算；`embedWords` 批量走 scorer worker，不阻塞主事件循环。5000 词约 10 MB/库；更换模型需按新 key 重新向量化。向量尚未就绪不影响现有猜词。
 
-词库表：`guess_word_banks`、`guess_word_bank_words`、`guess_word_bank_vectors`、`guess_word_groups`、`guess_word_group_banks`、`guess_word_rounds`、`guess_word_scores`、`guess_word_members`。词库通过 `/api/guess-word/banks` 管理，需要 `guess-word` 角色；Dashboard「猜词」页（`/guess-word`）提供表格列表、提示词库开关、双栏编辑器（搜索/勾选/删除 + 批量粘贴追加/替换）、导入拆分/合并与使用中删除提示。
+词库表：`guess_word_banks`、`guess_word_bank_words`、`guess_word_bank_vectors`、`guess_word_groups`、`guess_word_group_banks`、`guess_word_rounds`、`guess_word_daily_words`、`guess_word_scores`、`guess_word_members`。词库通过 `/api/guess-word/banks` 管理，需要 `guess-word` 角色；Dashboard「猜词」页（`/guess-word`）提供表格列表、提示词库开关、双栏编辑器（搜索/勾选/删除 + 批量粘贴追加/替换）、导入拆分/合并与使用中删除提示。
 
 ### join-approval
 

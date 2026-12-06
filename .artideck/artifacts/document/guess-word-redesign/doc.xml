@@ -84,7 +84,7 @@
     <li>日榜按北京时间 00:00–24:00 统计，以猜中时刻归属日期；累计分跨日保留；跨日保留当前轮。</li>
     <li>每群当前轮持久化；重启后静默恢复开关、已加入词库、当前轮和积分，不重新公告。</li>
     <li>新轮生效后，上一轮还没发出的线索回复丢弃（按 round id 校验）。</li>
-    <li>抽词排除本群最近 20 轮的词；并集不足 20 个或全部被排除时允许重复。</li>
+    <li>抽词排除本群最近 20 轮的词，并排除同一北京自然日已选过的词；当天词池耗尽时允许复用，并优先避开最近一轮。已选词写入 <code>guess_word_daily_words</code>，跳过/关闭不清除，重启不丢。并集为空时暂停。</li>
   </ul>
   <h2 id="3nUqFpoJ">群命令</h2>
   <h3 id="v7iES9Yb">命令表</h3>
@@ -266,7 +266,7 @@
     <li>猜空参数：<code>用法：@机器人 /提交猜词 你猜的词</code>。</li>
   </ul>
   <h2 id="GRTqJ1iv">数据模型</h2>
-  <p id="BSgsur-7">新增 schema <code>guess-word</code>，迁移 <code>001_create_guess_word_tables</code>、<code>002_create_bank_vectors</code>、<code>003_add_hints_enabled</code>、<code>004_add_hint_bank_flag</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
+  <p id="BSgsur-7">新增 schema <code>guess-word</code>，迁移 <code>001_create_guess_word_tables</code>、<code>002_create_bank_vectors</code>、<code>003_add_hints_enabled</code>、<code>004_add_hint_bank_flag</code>、<code>005_create_daily_words</code>。旧 <code>keyword_bomb_*</code> 表不动；不迁移旧数据。</p>
   <codeblock id="FRBeyM0X" lang="sql">
 -- 词库
 guess_word_banks(
@@ -326,6 +326,15 @@ guess_word_rounds(
   winner_name text null
 )
 -- index (group_id, ended_at), (group_id, started_at)
+
+-- 同群同天已选目标词（跳过/关闭也保留）
+guess_word_daily_words(
+  group_id text not null references guess_word_groups(group_id) on delete cascade,
+  selected_date text not null,    -- Asia/Shanghai YYYY-MM-DD
+  word text not null,
+  created_at text not null,
+  primary key (group_id, selected_date, word)
+)
 
 -- 得分（一轮最多一行）
 guess_word_scores(
