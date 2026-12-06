@@ -665,8 +665,9 @@ export class GuessWordGame {
             return [];
         }
         const candidates: HintCandidate[] = [];
+        const hiddenKey = candidateKey(hiddenWord);
         for (const [word, vector] of vectors) {
-            if (word === hiddenWord) {
+            if (candidateKey(word).includes(hiddenKey)) {
                 continue;
             }
             candidates.push({
