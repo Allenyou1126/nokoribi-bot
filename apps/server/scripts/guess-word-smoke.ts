@@ -745,7 +745,7 @@ async function testHintBankGame(store: GuessWordStore): Promise<void> {
     });
     const hintBank = await store.createBank({
         name: "提示并集提示库",
-        words: ["提示", "答案提示"],
+        words: ["提示", "答案提示", "答"],
         isHintBank: true,
     });
     const groupId = "hint-bank-group";
@@ -765,6 +765,7 @@ async function testHintBankGame(store: GuessWordStore): Promise<void> {
         new Map([
             ["提示", new Float32Array([0.75, 0.6614378])],
             ["答案提示", new Float32Array([0.73, 0.683374])],
+            ["答", new Float32Array([0.74, 0.672607])],
         ])
     );
     const round = await store.createRound({
@@ -790,7 +791,7 @@ async function testHintBankGame(store: GuessWordStore): Promise<void> {
         50,
         new Set()
     );
-    // "答案提示" contains the hidden word "答案", so it must not be selected.
+    // "答案提示" contains "答案"; "答" is contained by "答案".
     assert.deepEqual(hint, { word: "提示", score: 75 });
     await store.updateBank(hintBank.id, { isHintBank: false });
 }

@@ -449,7 +449,7 @@ POST   /api/guess-word/banks/import { name?, mode: &quot;split&quot; | &quot;mer
   <h3 id="hint-timer">定时提示</h3>
   <ul id="veJR0Zam">
     <li>默认开启；群主/管理员用 <code>/猜词 提示</code> 开关。TopK 满配置的 K（默认 10，不写死 Top10）后，从满榜时刻起每 <code>hintIntervalMinutes</code> 分钟一次。</li>
-    <li>每轮开始时用“当前群已加入词库并集 + 所有 <code>is_hint_bank=1</code> 词库并集”的向量预计算候选相似度并按分数排序缓存；定时触发只读缓存，不重复点积或跑模型。TopK 已猜过的词、隐藏词及包含隐藏词的候选、本轮已提示词都排除；隐藏词仍只从群已加入词库抽取。</li>
+    <li>每轮开始时用“当前群已加入词库并集 + 所有 <code>is_hint_bank=1</code> 词库并集”的向量预计算候选相似度并按分数排序缓存；定时触发只读缓存，不重复点积或跑模型。TopK 已猜过的词、隐藏词、与隐藏词互相包含的候选、本轮已提示词都排除；隐藏词仍只从群已加入词库抽取。</li>
     <li>目标分 <code>max(50, 当前 Top1 + 2)</code>。优先取达到目标分的最低分；没有时向下取低于目标分的最高分。</li>
     <li>提示词分数能按现有 <code>insertTopK</code> 规则进入 TopK 时，回写本轮实际 TopK，并把更新后的 TopK 与“提示词 + 分数”一起发出；不能进入时只发提示词和分数。</li>
     <li>Top1 更新（用户消息或提示词回写）时计时器清零；关闭提示、换轮、跳过、加移库取消计时。提示成功发出后进入等待猜测：至少 <code>hintGuessAttempts</code>（默认 5）次普通猜词或 <code>/提交猜词</code> 尝试后才启动下一个间隔；<code>/猜词</code> 命令不计，一直没人猜则计时器不启动。</li>
